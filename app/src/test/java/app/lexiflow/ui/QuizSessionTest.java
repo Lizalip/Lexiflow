@@ -63,6 +63,19 @@ public class QuizSessionTest {
         }
     }
 
+    @Test public void manualMarkRemovesPendingQuestionsButKeepsTheSubmittedAnswer() {
+        var first = question(1,false);
+        var other = question(2,false);
+        var quiz = new QuizSession(10,List.of(first,other,question(1,true)));
+        assertTrue(quiz.answer(1,random));
+        quiz.excludeUnanswered(1);
+        assertEquals(first,quiz.question());
+        assertEquals(1,quiz.answered());
+        assertEquals(2,quiz.total());
+        assertTrue(quiz.advance());
+        assertEquals(other,quiz.question());
+    }
+
     @Test public void resumedQuizKeepsAnsweredOptionWhenSerialized() throws Exception {
         var quiz = new QuizSession(10,List.of(question(1,false),question(1,true)));
         quiz.answer(1,random);

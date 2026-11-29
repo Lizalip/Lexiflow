@@ -1,20 +1,29 @@
 package app.lexiflow.ui;
 
 import app.lexiflow.data.PersonalDatabase.Library.QuizGrade;
+import app.lexiflow.data.ReviewScheduler;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 
 /** A bounded local multiple-choice session saved with the ViewModel. */
 final class QuizSession implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    record Word(long card,long saved,long due,int days,String spelling,String language) implements Serializable {}
-    record Question(Word word,boolean reverse,String prompt,String correct,List<String> options,boolean retry)
+    record Word(long card,long saved,long due,int days,String spelling,String language,boolean sourceAnswer) implements Serializable {
+        Word(long card,long saved,long due,int days,String spelling,String language) {
+            this(card,saved,due,days,spelling,language,true);
+        }
+    }
+    record Question(Word word,boolean reverse,String prompt,String correct,List<String> options,boolean retry,UUID id)
             implements Serializable {
+        Question(Word word,boolean reverse,String prompt,String correct,List<String> options,boolean retry) {
+            this(word,reverse,prompt,correct,options,retry,UUID.randomUUID());
+        }
         Question repeated(Random random) {
             var shuffled = new ArrayList<>(options);
             Collections.shuffle(shuffled,random);
@@ -27,6 +36,7 @@ final class QuizSession implements Serializable {
     private final int limit;
     private final ArrayList<Question> queue;
     private final ArrayList<Attempt> attempts = new ArrayList<>();
+    private UUID studyId;
     private int position;
     private int selected = -1;
     private boolean saved;
@@ -45,6 +55,13 @@ final class QuizSession implements Serializable {
     boolean saved() { return saved; }
     void markSaved(Long nextDue) { saved = true; this.nextDue = nextDue; }
     Long nextDue() { return nextDue; }
+    UUID studyId() { return studyId; }
+    void attachStudy(UUID id) { studyId = id; }
+
+    void excludeUnanswered(long savedId) {
+        int firstUnanswered = position + (selected < 0 ? 0 : 1);
+        queue.subList(firstUnanswered,queue.size()).removeIf(question -> question.word().saved() == savedId);
+    }
 
     boolean answer(int index,Random random) {
         var question = question();
@@ -75,8 +92,7 @@ final class QuizSession implements Serializable {
     }
 
     static int rating(int attempts,int correct,int directions,boolean lastCorrect) {
-        if (!lastCorrect) return 0;
-        return attempts == correct && directions == 3 ? 2 : 1;
+        return ReviewScheduler.rating(attempts,correct,directions,lastCorrect);
     }
 
     List<QuizGrade> grades() {

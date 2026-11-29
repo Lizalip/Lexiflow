@@ -118,7 +118,7 @@ public class IsolatedPersonalFlowTest {
             var first = RealResearchFlowTest.awaitQuiz(scenario,quiz -> quiz.question()!=null).question();
             assertEquals(custom,first.correct());
             capture(scenario,"06-review-front");
-            onView(withText(custom)).perform(scrollTo(),click());
+            RealResearchFlowTest.chooseQuizOption(scenario,custom);
             scenario.recreate();
             RealResearchFlowTest.awaitQuiz(scenario,quiz -> quiz.selected()>=0);
             capture(scenario,"07-review-answer");

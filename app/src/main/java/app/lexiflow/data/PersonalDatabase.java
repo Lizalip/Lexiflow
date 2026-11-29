@@ -2,6 +2,7 @@ package app.lexiflow.data;
 
 import android.content.Context;
 import androidx.annotation.NonNull;
+import androidx.room.ColumnInfo;
 import androidx.room.Dao;
 import androidx.room.Database;
 import androidx.room.Entity;
@@ -15,12 +16,13 @@ import androidx.room.Room;
 import androidx.room.RoomDatabase;
 import androidx.room.Transaction;
 import java.util.List;
+import java.util.UUID;
 
 @Database(entities = {PersonalDatabase.Saved.class, PersonalDatabase.Collection.class,
         PersonalDatabase.Member.class, PersonalDatabase.Card.class, PersonalDatabase.Event.class,
         StudyJournal.Scope.class, StudyJournal.Mastery.class, StudyJournal.Session.class,
-        StudyJournal.Question.class, StudyJournal.Attempt.class},
-        version = 2, exportSchema = true)
+        StudyJournal.Question.class, StudyJournal.Attempt.class, StudyJournal.KnownEvent.class},
+        version = 3, exportSchema = true)
 public abstract class PersonalDatabase extends RoomDatabase {
     public abstract Library library();
     public abstract StudyJournal study();
@@ -31,7 +33,37 @@ public abstract class PersonalDatabase extends RoomDatabase {
 
     static RoomDatabase.Builder<PersonalDatabase> builder(Context context, String name) {
         return Room.databaseBuilder(context.getApplicationContext(), PersonalDatabase.class, name)
-                .addMigrations(PersonalMigration.V1_TO_V2);
+                .addMigrations(PersonalMigration.V1_TO_V2, PersonalMigration.V2_TO_V3);
+    }
+
+    public boolean closeStudy(UUID id, StudyJournal.CloseReason reason, long now) {
+        return runInTransaction(() -> study().close(id, reason, now, library()));
+    }
+
+    public int recoverStudySessions(long now) {
+        return runInTransaction(() -> {
+            int closed = 0;
+            for (String id : study().openSessionIds()) {
+                if (study().close(UUID.fromString(id), StudyJournal.CloseReason.INTERRUPTED, now, library())) closed++;
+            }
+            return closed;
+        });
+    }
+
+    public void setManualKnown(Saved item, LocalDictionaryRepository dictionary, String targetLang,
+                               boolean known, long now) {
+        runInTransaction(() -> {
+            StudyJournal.requireLanguage(targetLang);
+            if (item.senseId.isEmpty() || dictionary.studySubject(item.entryId, item.senseId, targetLang) == null) {
+                throw new IllegalArgumentException("Unknown dictionary sense");
+            }
+            long id = library().savedId(item.entryId, item.senseId);
+            if (id == 0 && known) id = library().save(item, targetLang);
+            if (id == 0) return;
+            var scope = study().resolveScope(id, dictionary);
+            if (!scope.targetLang.equals(targetLang)) throw new IllegalArgumentException("Saved language mismatch");
+            study().setManualKnown(id, known, now);
+        });
     }
 
     @Entity(tableName = "saved", indices = @Index(value = {"entryId","senseId"}, unique = true))
@@ -45,10 +77,11 @@ public abstract class PersonalDatabase extends RoomDatabase {
         @NonNull public String note = "";
     }
 
-    @Entity(tableName = "collections", indices = @Index(value = "name", unique = true))
+    @Entity(tableName = "collections", indices = @Index(value = {"targetLang", "name"}, unique = true))
     public static class Collection {
         @PrimaryKey(autoGenerate = true) public long id;
         @NonNull public String name = "";
+        @ColumnInfo(defaultValue = "'en'") @NonNull public String targetLang = "en";
     }
 
     @Entity(tableName = "members", primaryKeys = {"collectionId","savedId"}, indices = @Index("savedId"),
@@ -125,29 +158,59 @@ public abstract class PersonalDatabase extends RoomDatabase {
                 + "WHERE members.collectionId=:collection ORDER BY members.savedId DESC LIMIT :limit OFFSET :offset")
         public abstract List<Saved> collectionPage(long collection,int limit,int offset);
         @Query("SELECT count(*) FROM members WHERE collectionId=:collection") public abstract int collectionSize(long collection);
-        @Query("SELECT * FROM saved s WHERE NOT EXISTS (SELECT 1 FROM members m WHERE m.collectionId=:collection "
+        @Query("SELECT s.* FROM saved s JOIN saved_scope sc ON sc.savedId=s.id "
+                + "JOIN collections c ON c.id=:collection AND c.targetLang=sc.targetLang "
+                + "WHERE NOT EXISTS (SELECT 1 FROM members m WHERE m.collectionId=:collection "
                 + "AND m.savedId=s.id) ORDER BY s.id DESC LIMIT :limit")
         public abstract List<Saved> recentOutsideCollection(long collection,int limit);
-        @Query("SELECT * FROM collections ORDER BY name,id") public abstract List<Collection> collections();
+        public List<Collection> collections() { return collections("en"); }
+        @Query("SELECT * FROM collections WHERE targetLang=:targetLang ORDER BY name,id")
+        public abstract List<Collection> collections(String targetLang);
         @Query("SELECT collectionId, count(*) AS words FROM members GROUP BY collectionId")
         public abstract List<CollectionCount> collectionCounts();
         @Query("SELECT * FROM members ORDER BY collectionId,savedId") public abstract List<Member> memberships();
         @Insert(onConflict = OnConflictStrategy.IGNORE) abstract long insertSaved(Saved item);
-        @Query("INSERT INTO saved_scope (savedId,targetLang) VALUES (:savedId,'en')")
-        abstract void seedStageOneScope(long savedId);
+        @Query("INSERT INTO saved_scope (savedId,targetLang) VALUES (:savedId,:targetLang)")
+        abstract void seedScope(long savedId, String targetLang);
+
+        public long save(Saved item) {
+            return save(item, "en");
+        }
 
         @Transaction
-        public long save(Saved item) {
+        public long save(Saved item, String targetLang) {
+            StudyJournal.requireLanguage(targetLang);
             long id = insertSaved(item);
-            if (id != -1) seedStageOneScope(id);
+            if (id != -1) seedScope(id, targetLang);
             return id;
         }
         @Query("UPDATE saved SET custom=:custom,note=:note WHERE id=:id") public abstract int edit(long id,String custom,String note);
-        @Query("DELETE FROM saved WHERE id=:id") public abstract void remove(long id);
-        @Insert(onConflict = OnConflictStrategy.IGNORE) public abstract long create(Collection collection);
+        @Query("INSERT INTO known_events (targetLang,entryId,senseId,foreignLemma,known,manual,changedAt) "
+                + "SELECT sc.targetLang,s.entryId,s.senseId,sc.foreignLemma,0,0,:now FROM saved s "
+                + "JOIN saved_scope sc ON sc.savedId=s.id JOIN mastery m ON m.savedId=s.id "
+                + "WHERE s.id=:id AND (m.auto=1 OR m.manual=1)")
+        abstract void recordKnownRemoval(long id, long now);
+        @Query("DELETE FROM saved WHERE id=:id") abstract void deleteSaved(long id);
+        @Transaction
+        public void remove(long id) {
+            recordKnownRemoval(id, System.currentTimeMillis());
+            deleteSaved(id);
+        }
+        @Insert(onConflict = OnConflictStrategy.IGNORE) abstract long insertCollection(Collection collection);
+        public long create(Collection collection) {
+            StudyJournal.requireLanguage(collection.targetLang);
+            return insertCollection(collection);
+        }
         @Query("UPDATE OR IGNORE collections SET name=:name WHERE id=:id") public abstract int rename(long id,String name);
         @Query("DELETE FROM collections WHERE id=:id") public abstract int deleteCollection(long id);
-        @Insert(onConflict = OnConflictStrategy.IGNORE) public abstract long addMember(Member membership);
+        @Insert(onConflict = OnConflictStrategy.IGNORE) abstract long insertMember(Member membership);
+        @Query("SELECT EXISTS(SELECT 1 FROM collections c JOIN saved_scope sc ON sc.targetLang=c.targetLang "
+                + "WHERE c.id=:collection AND sc.savedId=:saved)")
+        abstract boolean membershipLanguageMatches(long collection, long saved);
+        @Transaction
+        public long addMember(Member membership) {
+            return membershipLanguageMatches(membership.collectionId, membership.savedId) ? insertMember(membership) : -1;
+        }
         @Query("DELETE FROM members WHERE collectionId=:collection AND savedId=:saved") public abstract void removeMember(long collection,long saved);
         @Insert(onConflict = OnConflictStrategy.IGNORE) public abstract long addCard(Card card);
         @Insert public abstract void addEvent(Event event);
@@ -175,17 +238,22 @@ public abstract class PersonalDatabase extends RoomDatabase {
         private static final String LEARNED = "EXISTS (SELECT 1 FROM cards old JOIN review_events e ON e.cardId=old.id"
                 + " WHERE old.savedId=s.id)";
         private static final String HAS_ANSWER = "(trim(s.custom)<>'' OR (s.custom='' AND trim(s.answer)<>''))";
+        private static final String RECOMMENDED_EN = "EXISTS (SELECT 1 FROM saved_scope sc WHERE sc.savedId=s.id AND sc.targetLang='en') "
+                + "AND NOT EXISTS (SELECT 1 FROM mastery m WHERE m.savedId=s.id AND m.manual=1)";
         @Query("SELECT count(*) AS cards, count(CASE WHEN NOT learned THEN 1 END) AS unstudied,"
                 + "count(CASE WHEN learned THEN 1 END) AS studied,"
                 + "count(CASE WHEN learned AND due<=:now THEN 1 END) AS ready,"
                 + "min(CASE WHEN due>:now THEN due END) AS nextDue FROM (SELECT s.id,min(c.due) AS due,"
                 + LEARNED+" AS learned FROM saved s LEFT JOIN cards c ON c.savedId=s.id"
-                + " WHERE "+HAS_ANSWER+" GROUP BY s.id)")
+                + " WHERE "+HAS_ANSWER+" AND "+RECOMMENDED_EN+" GROUP BY s.id)")
         public abstract LearningCounts learningCounts(long now);
 
         @Query("SELECT c.id FROM cards c WHERE c.savedId IS NOT NULL AND c.due<=:now "
                 + "AND (:mode=0 OR (:mode=1 AND NOT "+STUDIED+") OR (:mode=2 AND "+STUDIED+")) "
-                + "AND (:collection=0 OR EXISTS (SELECT 1 FROM members m WHERE m.collectionId=:collection AND m.savedId=c.savedId)) "
+                + "AND EXISTS (SELECT 1 FROM saved_scope sc WHERE sc.savedId=c.savedId AND sc.targetLang='en') "
+                + "AND ((:collection=0 AND NOT EXISTS (SELECT 1 FROM mastery m WHERE m.savedId=c.savedId AND m.manual=1)) "
+                + "OR EXISTS (SELECT 1 FROM members m JOIN collections k ON k.id=m.collectionId "
+                + "WHERE k.id=:collection AND k.targetLang='en' AND m.savedId=c.savedId)) "
                 + "ORDER BY c.due,c.id LIMIT :limit")
         public abstract List<Long> learningQueue(long now,int mode,long collection,int limit);
 
@@ -199,17 +267,24 @@ public abstract class PersonalDatabase extends RoomDatabase {
         public abstract Exercise quizExercise(long id);
 
         private static final String COLLECTION_FILTER =
-                "(:collection=0 OR EXISTS (SELECT 1 FROM members m WHERE m.collectionId=:collection AND m.savedId=s.id))";
+                "EXISTS (SELECT 1 FROM saved_scope sc WHERE sc.savedId=s.id AND sc.targetLang=:targetLang) "
+                + "AND ((:collection=0 AND NOT EXISTS (SELECT 1 FROM mastery m WHERE m.savedId=s.id AND m.manual=1)) "
+                + "OR EXISTS (SELECT 1 FROM members m JOIN collections c ON c.id=m.collectionId "
+                + "WHERE m.collectionId=:collection AND m.savedId=s.id AND c.targetLang=:targetLang))";
 
         @Query("INSERT OR IGNORE INTO cards (savedId,reverse,due,intervalDays) "
                 +"SELECT s.id,0,:now,0 FROM saved s WHERE "+HAS_ANSWER+" AND "+COLLECTION_FILTER
                 +" AND NOT EXISTS (SELECT 1 FROM cards c WHERE c.savedId=s.id) ORDER BY s.id LIMIT :limit")
-        abstract void prepareMissingQuizCards(long now,long collection,int limit);
+        abstract void prepareMissingQuizCards(long now,long collection,int limit,String targetLang);
+
+        public List<Exercise> quizQueue(long now,int mode,long collection,int limit) {
+            return quizQueue(now, mode, collection, limit, "en");
+        }
 
         @Transaction
-        public List<Exercise> quizQueue(long now,int mode,long collection,int limit) {
-            if (mode == 0 || mode == 1) prepareMissingQuizCards(now,collection,limit);
-            return quizExercises(mode,collection,limit);
+        public List<Exercise> quizQueue(long now,int mode,long collection,int limit,String targetLang) {
+            if (mode == 0 || mode == 1) prepareMissingQuizCards(now,collection,limit,targetLang);
+            return quizExercises(mode,collection,limit,targetLang);
         }
 
         @Query(EXERCISE+"WHERE "+HAS_ANSWER+" "
@@ -218,11 +293,12 @@ public abstract class PersonalDatabase extends RoomDatabase {
                 +"AND (:mode=0 OR (:mode=1 AND NOT "+LEARNED+") OR (:mode=2 AND "+LEARNED+")) "
                 +"AND "+COLLECTION_FILTER+" "
                 +"ORDER BY c.due,c.id LIMIT :limit")
-        abstract List<Exercise> quizExercises(int mode,long collection,int limit);
+        abstract List<Exercise> quizExercises(int mode,long collection,int limit,String targetLang);
 
         @Query("SELECT c.id,s.id AS savedId,c.reverse,c.due,c.intervalDays,s.entryId,s.senseId,s.spelling, CASE WHEN s.custom='' THEN s.answer ELSE s.custom END AS answer, "
                 + "s.custom='' AS sourceAnswer "
-                + "FROM cards c JOIN saved s ON s.id=c.savedId WHERE c.due<=:now ORDER BY c.due,c.id LIMIT 1")
+                + "FROM cards c JOIN saved s ON s.id=c.savedId WHERE c.due<=:now AND "+RECOMMENDED_EN
+                + " ORDER BY c.due,c.id LIMIT 1")
         public abstract Exercise next(long now);
         @Query("SELECT count(*) FROM cards WHERE savedId IS NOT NULL") public abstract int cardCount();
         @Query("SELECT count(*) FROM cards WHERE savedId IS NOT NULL AND due<=:now") public abstract int dueCount(long now);
@@ -232,6 +308,10 @@ public abstract class PersonalDatabase extends RoomDatabase {
         public abstract List<Long> reviewTimes(long start,long end);
         @Query("UPDATE cards SET due=:next,intervalDays=:days WHERE id=:id AND due=:expected AND savedId IS NOT NULL")
         abstract int reschedule(long id,long expected,long next,int days);
+
+        @Query("UPDATE cards SET due=:next,intervalDays=:days "
+                + "WHERE id=:id AND savedId=:saved AND due=:expected AND intervalDays=:expectedDays")
+        abstract int rescheduleSnapshot(long id,long saved,long expected,int expectedDays,long next,int days);
 
         @Query("UPDATE cards SET due=:next,intervalDays=:days WHERE savedId=:saved AND id<>:primary AND due<=:now")
         abstract void alignDueCards(long saved,long primary,long now,long next,int days);
@@ -249,7 +329,7 @@ public abstract class PersonalDatabase extends RoomDatabase {
             for (var grade : grades) {
                 if (grade.expectedDue()>cutoff) continue;
                 var next = ReviewScheduler.basic(grade.days(),grade.rating(),now);
-                if (reschedule(grade.card(),grade.expectedDue(),next.due(),next.days()) != 1) continue;
+                if (rescheduleSnapshot(grade.card(),grade.saved(),grade.expectedDue(),grade.days(),next.due(),next.days()) != 1) continue;
                 alignDueCards(grade.saved(),grade.card(),cutoff,next.due(),next.days());
                 var event = new Event();
                 event.cardId = grade.card();

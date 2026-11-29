@@ -133,7 +133,7 @@ public class RealResearchFlowTest {
             assertEquals("book",first.word().spelling());
             capture(scenario,"06-review-front");
             String wrong = first.options().stream().filter(value -> !value.equals(first.correct())).findFirst().orElseThrow();
-            chooseQuizOption(wrong);
+            chooseQuizOption(scenario,wrong);
             onView(withText(R.string.quiz_incorrect)).perform(scrollTo()).check(matches(isDisplayed()));
             onView(withContentDescription(target.getString(R.string.quiz_wrong_option,wrong))).check(matches(isDisplayed()));
             onView(withContentDescription(target.getString(R.string.quiz_correct_option,first.correct()))).check(matches(isDisplayed()));
@@ -148,11 +148,11 @@ public class RealResearchFlowTest {
             action(R.string.quiz_continue);
             var opposite = awaitQuiz(scenario,value -> value.position()==1).question();
             assertNotEquals(first.reverse(),opposite.reverse());
-            chooseQuizOption(opposite.correct());
+            chooseQuizOption(scenario,opposite.correct());
             action(R.string.quiz_continue);
             var repeated = awaitQuiz(scenario,value -> value.position()==2).question();
             assertTrue(repeated.retry());
-            chooseQuizOption(repeated.correct());
+            chooseQuizOption(scenario,repeated.correct());
             action(R.string.quiz_continue);
             var finished = awaitQuiz(scenario,QuizSession::saved);
             assertEquals(3,finished.answered());
@@ -182,7 +182,7 @@ public class RealResearchFlowTest {
             assertEquals(finished.nextDue().longValue(),practice.question().word().due());
             for (int position=0;position<practice.total();position++) {
                 int index = position;
-                chooseQuizOption(awaitQuiz(scenario,value -> value.position()==index).question().correct());
+                chooseQuizOption(scenario,awaitQuiz(scenario,value -> value.position()==index).question().correct());
                 action(R.string.quiz_continue);
             }
             assertEquals(finished.nextDue(),awaitQuiz(scenario,QuizSession::saved).nextDue());
@@ -354,7 +354,7 @@ public class RealResearchFlowTest {
             action(R.string.study_new_mode);
             assertEquals(CUSTOM,awaitQuiz(scenario,quiz -> quiz.question()!=null).question().correct());
             capture(scenario,"06-review-front");
-            onView(withText(CUSTOM)).perform(scrollTo(),click());
+            chooseQuizOption(scenario,CUSTOM);
             capture(scenario,"07-review-answer");
             action(R.string.quiz_continue);
             awaitQuiz(scenario,QuizSession::saved);
@@ -453,7 +453,7 @@ public class RealResearchFlowTest {
             await(scenario,state -> state.screen() == Screen.REVIEW && state.learning().unstudied == 1,"new value counted");
             action(R.string.study_new_mode);
             assertEquals("Local trial gloss",awaitQuiz(scenario,quiz -> quiz.question()!=null).question().correct());
-            onView(withText("Local trial gloss")).perform(scrollTo(),click());
+            chooseQuizOption(scenario,"Local trial gloss");
             action(R.string.quiz_continue);
             awaitQuiz(scenario,QuizSession::saved);
             action(R.string.study_home);
@@ -1068,9 +1068,10 @@ public class RealResearchFlowTest {
         } while (SystemClock.elapsedRealtime()<until);
         throw new AssertionError("quiz state did not become available");
     }
-    private static void chooseQuizOption(String answer) {
+    static void chooseQuizOption(ActivityScenario<MainActivity> scenario,String answer) {
         onView(org.hamcrest.Matchers.allOf(isAssignableFrom(com.google.android.material.button.MaterialButton.class),
                 withText(answer))).perform(scrollTo(),click());
+        awaitQuiz(scenario,quiz -> quiz.selected() >= 0);
     }
     private static void selectTab(ActivityScenario<MainActivity> scenario,int tab,Screen expected) {
         var current = new java.util.concurrent.atomic.AtomicReference<Screen>();

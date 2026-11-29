@@ -8,7 +8,9 @@ import androidx.lifecycle.SavedStateHandle;
 import androidx.lifecycle.ViewModel;
 import app.lexiflow.data.DictionaryRepository;
 import app.lexiflow.data.LocalDictionaryRepository;
+import app.lexiflow.data.MasteryState.Direction;
 import app.lexiflow.data.PersonalDatabase;
+import app.lexiflow.data.StudyJournal;
 import app.lexiflow.R;
 import java.util.List;
 import java.util.Map;
@@ -24,10 +26,10 @@ public final class FoundationViewModel extends ViewModel {
     private final SavedStateHandle state;
     record DictionaryView(DictionaryRepository.Status status, boolean synthetic,
                           List<DictionaryRepository.Hit> hits, DictionaryRepository.Entry entry, String corpusVersion,
-                          boolean added) {
+                          boolean added, boolean manualKnown) {
         DictionaryView(DictionaryRepository.Status status,boolean synthetic,List<DictionaryRepository.Hit> hits,
                        DictionaryRepository.Entry entry,String corpusVersion) {
-            this(status,synthetic,hits,entry,corpusVersion,false);
+            this(status,synthetic,hits,entry,corpusVersion,false,false);
         }
     }
     private LocalDictionaryRepository dictionary;
@@ -57,6 +59,7 @@ public final class FoundationViewModel extends ViewModel {
     final MutableLiveData<Boolean> quizUpdated = new MutableLiveData<>();
     private boolean grading;
     private boolean preparingStudy;
+    private boolean recordingAnswer;
 
     public FoundationViewModel(SavedStateHandle state) {
         this.state = state;
@@ -81,6 +84,19 @@ public final class FoundationViewModel extends ViewModel {
         if (!state.contains("quizLimit")) state.set("quizLimit",preferences.getInt("quizLimit",20));
         main = new Handler(Looper.getMainLooper());
         worker = Executors.newSingleThreadExecutor();
+        var restored = quiz();
+        if (restored != null && restored.studyId() != null && !restored.saved()) {
+            state.remove("quiz");
+            if (screen() == Screen.STUDY) state.set("screen", Screen.REVIEW.name());
+        }
+        worker.execute(() -> {
+            try {
+                personal.recoverStudySessions(System.currentTimeMillis());
+            } catch (RuntimeException failure) {
+                android.util.Log.w("LexiFlowStudy", "Could not recover study sessions", failure);
+                notifyResult(R.string.personal_error);
+            }
+        });
     }
 
     void refresh(boolean debounce) {
@@ -108,8 +124,12 @@ public final class FoundationViewModel extends ViewModel {
                 dictionary.load();
                 List<DictionaryRepository.Hit> hits = screen == Screen.SEARCH ? dictionary.search(text,reverse) : Collections.emptyList();
                 DictionaryRepository.Entry entry = screen == Screen.ENTRY && entryId != null ? dictionary.entry(entryId) : null;
-                boolean added = entry != null && isAdded(personal.library(),entry,ArticleDisplay.selectedSense(entry,senseId));
-                result = new DictionaryView(dictionary.status(),dictionary.isSynthetic(),hits,entry,dictionary.corpusVersion(),added);
+                var sense = entry == null ? null : ArticleDisplay.selectedSense(entry,senseId);
+                boolean added = entry != null && isAdded(personal.library(),entry,sense);
+                boolean manual = sense != null && personal.study().mastery(
+                        personal.library().savedId(entry.id(),sense.id())).manual();
+                result = new DictionaryView(dictionary.status(),dictionary.isSynthetic(),hits,entry,
+                        dictionary.corpusVersion(),added,manual);
             } catch (RuntimeException failure) {
                 result = new DictionaryView(DictionaryRepository.Status.ERROR,false,Collections.emptyList(),null,null);
             }
@@ -237,8 +257,29 @@ public final class FoundationViewModel extends ViewModel {
                 main.post(() -> {
                     if (disposed || screen() != Screen.ENTRY || view != dictionaryView.getValue()) return;
                     dictionaryView.setValue(new DictionaryView(view.status(),view.synthetic(),view.hits(),
-                            entry,view.corpusVersion(),true));
+                            entry,view.corpusVersion(),true,view.manualKnown()));
                     notice.setValue(hasAnswer ? R.string.word_added_for_study : R.string.saved_notice);
+                });
+            } catch (RuntimeException failure) {
+                notifyResult(R.string.personal_error);
+            }
+        });
+    }
+
+    void toggleManualKnown(DictionaryView view, DictionaryRepository.Sense sense) {
+        if (worker == null || sense == null || view != dictionaryView.getValue() || screen() != Screen.ENTRY) return;
+        worker.execute(() -> {
+            try {
+                boolean marked = !view.manualKnown();
+                personal.setManualKnown(savedItem(view.entry(),sense), dictionary, "en", marked, System.currentTimeMillis());
+                long savedId = personal.library().savedId(view.entry().id(),sense.id());
+                main.post(() -> {
+                    if (disposed) return;
+                    if (marked) excludeUnanswered(savedId);
+                    if (screen() == Screen.ENTRY && view == dictionaryView.getValue()) {
+                        dictionaryView.setValue(new DictionaryView(view.status(),view.synthetic(),view.hits(),
+                                view.entry(),view.corpusVersion(),view.added(),marked));
+                    }
                 });
             } catch (RuntimeException failure) {
                 notifyResult(R.string.personal_error);
@@ -274,9 +315,20 @@ public final class FoundationViewModel extends ViewModel {
                 long startedAt = System.currentTimeMillis();
                 var quiz = QuizFactory.create(dictionary,lookup.apply(library,startedAt),library.savedPage(40,0),
                         limit,new java.util.Random());
+                if (!quiz.finished()) quiz.attachStudy(personal.study().startSession("en",startedAt));
                 main.post(() -> {
                     preparingStudy = false;
-                    if (disposed || origin != screen() || request != originRequest || originCollection != collection()) return;
+                    if (disposed) return;
+                    if (origin != screen() || request != originRequest || originCollection != collection()) {
+                        if (quiz.studyId() != null) worker.execute(() -> {
+                            try {
+                                personal.closeStudy(quiz.studyId(),StudyJournal.CloseReason.INTERRUPTED,System.currentTimeMillis());
+                            } catch (RuntimeException failure) {
+                                notifyResult(R.string.personal_error);
+                            }
+                        });
+                        return;
+                    }
                     if (quiz.finished()) {
                         notice.setValue(R.string.quiz_none_available);
                         return;
@@ -302,6 +354,7 @@ public final class FoundationViewModel extends ViewModel {
     QuizSession quiz() { return state.get("quiz"); }
     boolean canResumeStudy() { var quiz = quiz(); return quiz != null && !quiz.finished(); }
     boolean grading() { return grading; }
+    boolean recordingAnswer() { return recordingAnswer; }
     int studyLimit() { Integer value = state.get("quizLimit"); return value == null ? 20 : value; }
     void setStudyLimit(int value) {
         if (value != 10 && value != 20 && value != 30) throw new IllegalArgumentException("invalid quiz limit");
@@ -312,7 +365,37 @@ public final class FoundationViewModel extends ViewModel {
 
     void answerQuiz(int choice) {
         var quiz = quiz();
-        if (quiz != null && quiz.answer(choice,new java.util.Random())) state.set("quiz",quiz);
+        if (quiz == null || recordingAnswer || grading || quiz.selected() >= 0) return;
+        var question = quiz.question();
+        if (question == null || choice < 0 || choice >= question.options().size()) return;
+        if (quiz.studyId() == null) {
+            if (quiz.answer(choice,new java.util.Random())) state.set("quiz",quiz);
+            return;
+        }
+        long now = System.currentTimeMillis();
+        var day = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate();
+        var answer = new StudyJournal.Answer(question.id(),quiz.studyId(),question.id(),question.options().get(choice),now,day);
+        var word = question.word();
+        var card = new StudyJournal.CardSnapshot(word.card(),word.saved(),word.due(),word.days(),word.sourceAnswer());
+        var direction = "en".equals(word.language()) != question.reverse() ? Direction.FOREIGN_TO_RU : Direction.RU_TO_FOREIGN;
+        recordingAnswer = true;
+        worker.execute(() -> {
+            boolean recorded;
+            try {
+                personal.study().recordChoice(answer,card,direction,question.prompt(),question.correct(),dictionary);
+                recorded = true;
+            } catch (RuntimeException failure) {
+                recorded = false;
+            }
+            boolean persisted = recorded;
+            main.post(() -> {
+                recordingAnswer = false;
+                if (disposed || quiz != quiz()) return;
+                if (persisted && quiz.answer(choice,new java.util.Random())) state.set("quiz",quiz);
+                if (!persisted) notice.setValue(R.string.personal_error);
+                quizUpdated.setValue(true);
+            });
+        });
     }
 
     void advanceQuiz() {
@@ -325,13 +408,16 @@ public final class FoundationViewModel extends ViewModel {
     private void finishQuiz() {
         var quiz = quiz();
         if (worker == null || quiz == null || !quiz.finished() || quiz.saved() || grading) return;
-        var grades = quiz.grades();
         Long startedAt = state.get("quizStartedAt");
         grading = true;
         worker.execute(() -> {
             try {
                 long now = System.currentTimeMillis();
-                personal.library().gradeQuiz(grades,now,startedAt == null ? now : startedAt);
+                if (quiz.studyId() == null) {
+                    personal.library().gradeQuiz(quiz.grades(),now,startedAt == null ? now : startedAt);
+                } else {
+                    personal.closeStudy(quiz.studyId(),StudyJournal.CloseReason.COMPLETED,now);
+                }
                 Long next = personal.library().learningCounts(now).nextDue;
                 main.post(() -> {
                     grading = false;
@@ -352,6 +438,27 @@ public final class FoundationViewModel extends ViewModel {
         });
     }
 
+    void interruptStudy() {
+        var quiz = quiz();
+        if (worker == null || quiz == null || quiz.studyId() == null || quiz.finished() || grading || recordingAnswer) return;
+        grading = true;
+        worker.execute(() -> {
+            try {
+                personal.closeStudy(quiz.studyId(),StudyJournal.CloseReason.INTERRUPTED,System.currentTimeMillis());
+                main.post(() -> {
+                    grading = false;
+                    if (!disposed && quiz == quiz()) {
+                        state.remove("quiz");
+                        refresh(false);
+                    }
+                });
+            } catch (RuntimeException failure) {
+                main.post(() -> grading = false);
+                notifyResult(R.string.personal_error);
+            }
+        });
+    }
+
     private PersonalDatabase.Saved savedItem(DictionaryRepository.Entry entry,DictionaryRepository.Sense sense) {
         var item = new PersonalDatabase.Saved();
         item.entryId = entry.id();
@@ -367,6 +474,21 @@ public final class FoundationViewModel extends ViewModel {
         changePersonal(library -> {
             notifyResult(library.edit(id,translation,note) == 1 ? R.string.edited_notice : R.string.personal_error);
         });
+    }
+
+    void removeSaved(long id) {
+        changePersonal(library -> {
+            library.remove(id);
+            main.post(() -> { if (!disposed) excludeUnanswered(id); });
+        });
+    }
+
+    private void excludeUnanswered(long savedId) {
+        var quiz = quiz();
+        if (quiz != null && !quiz.finished()) {
+            quiz.excludeUnanswered(savedId);
+            state.set("quiz",quiz);
+        }
     }
 
     void installBundledV2() {
@@ -482,7 +604,19 @@ public final class FoundationViewModel extends ViewModel {
             ++request;
             if (scheduled != null) main.removeCallbacks(scheduled);
             if (scheduledPersonalSearch != null) main.removeCallbacks(scheduledPersonalSearch);
-            worker.execute(() -> { dictionary.close(); personal.close(); });
+            var quiz = quiz();
+            worker.execute(() -> {
+                try {
+                    if (quiz != null && quiz.studyId() != null) {
+                        personal.closeStudy(quiz.studyId(),StudyJournal.CloseReason.INTERRUPTED,System.currentTimeMillis());
+                    }
+                } catch (RuntimeException failure) {
+                    android.util.Log.w("LexiFlowStudy", "Could not close study session", failure);
+                } finally {
+                    dictionary.close();
+                    personal.close();
+                }
+            });
             worker.shutdown();
         }
     }

@@ -34,4 +34,24 @@ final class PersonalMigration {
                     + "ON study_attempts(sessionId,questionId)");
         }
     };
+
+    static final Migration V2_TO_V3 = new Migration(2, 3) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE collections ADD COLUMN targetLang TEXT NOT NULL DEFAULT 'en'");
+            db.execSQL("DROP INDEX index_collections_name");
+            db.execSQL("CREATE UNIQUE INDEX index_collections_targetLang_name ON collections(targetLang,name)");
+            db.execSQL("ALTER TABLE study_sessions ADD COLUMN closedAt INTEGER");
+            db.execSQL("ALTER TABLE study_sessions ADD COLUMN closeReason TEXT");
+            db.execSQL("ALTER TABLE study_questions ADD COLUMN cardId INTEGER");
+            db.execSQL("ALTER TABLE study_questions ADD COLUMN expectedDue INTEGER");
+            db.execSQL("ALTER TABLE study_questions ADD COLUMN intervalDays INTEGER");
+            db.execSQL("ALTER TABLE study_questions ADD COLUMN exactChoice INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE study_questions ADD COLUMN tracksMastery INTEGER NOT NULL DEFAULT 1");
+            db.execSQL("CREATE INDEX index_study_attempts_localDay ON study_attempts(localDay)");
+            db.execSQL("CREATE TABLE known_events (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, "
+                    + "targetLang TEXT NOT NULL, entryId TEXT NOT NULL, senseId TEXT NOT NULL, foreignLemma TEXT, "
+                    + "known INTEGER NOT NULL, manual INTEGER NOT NULL, changedAt INTEGER NOT NULL)");
+        }
+    };
 }

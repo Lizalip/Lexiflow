@@ -104,7 +104,7 @@ public class DesignPreviewTest {
             onView(withText(startsWith("Учить новые слова"))).perform(scrollTo(),click());
             var quiz = RealResearchFlowTest.awaitQuiz(scenario,value -> value.question()!=null);
             capture(scenario,"06-review-front");
-            onView(withText(quiz.question().correct())).perform(scrollTo(),click());
+            RealResearchFlowTest.chooseQuizOption(scenario,quiz.question().correct());
             capture(scenario,"07-review-answer");
             onView(withContentDescription(R.string.back)).perform(click());
             onView(withId(R.id.progress)).perform(click());

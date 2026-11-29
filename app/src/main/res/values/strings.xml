@@ -56,6 +56,9 @@
     <string name="study_collection">Учить слова</string>
     <string name="study_home">К плану обучения</string>
     <string name="study_resume">Продолжить сессию</string>
+    <string name="study_interrupt">Завершить сессию</string>
+    <string name="study_mark_known">Я знаю</string>
+    <string name="study_unmark_known">Снять отметку «Я знаю»</string>
     <string name="study_position">Карточка %1$d из %2$d</string>
     <string name="study_rating_with_interval">%1$s · %2$s</string>
     <string name="study_minutes">через %1$d мин.</string>

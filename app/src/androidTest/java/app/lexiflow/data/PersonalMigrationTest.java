@@ -34,7 +34,7 @@ public class PersonalMigrationTest {
     private static final LocalDate DAY = LocalDate.of(2026, 11, 29);
     private static final String[] LEGACY_QUERIES = {
         "SELECT * FROM saved ORDER BY id",
-        "SELECT * FROM collections ORDER BY id",
+        "SELECT id,name FROM collections ORDER BY id",
         "SELECT * FROM members ORDER BY collectionId,savedId",
         "SELECT * FROM cards ORDER BY id",
         "SELECT * FROM review_events ORDER BY id",
@@ -47,7 +47,7 @@ public class PersonalMigrationTest {
 
     @Test public void migratesExportedV1AndPreservesEveryLegacyRow() throws Exception {
         var before = new LinkedHashMap<String, String>();
-        try (var fixture = legacyDatabase()) {
+        try (var fixture = legacyDatabase(1)) {
             var old = fixture.getWritableDatabase();
             old.execSQL("INSERT INTO saved VALUES (7,'stable-en','sense-en','Cat','кошка','кот','note'),"
                     + "(8,'stable-ru','','лук','bow, onion','','personal')");
@@ -67,7 +67,7 @@ public class PersonalMigrationTest {
         var room = PersonalDatabase.builder(context, name).build();
         try {
             var migrated = room.getOpenHelper().getWritableDatabase();
-            assertEquals(2, migrated.getVersion());
+            assertEquals(3, migrated.getVersion());
             for (Map.Entry<String, String> expected : before.entrySet()) {
                 try (var rows = migrated.query(expected.getKey())) {
                     assertEquals(expected.getKey(), expected.getValue(), DatabaseUtils.dumpCursorToString(rows));
@@ -77,6 +77,7 @@ public class PersonalMigrationTest {
             var journal = room.study();
             assertEquals("en", journal.storedScope(7).targetLang);
             assertEquals("en", journal.storedScope(8).targetLang);
+            assertEquals("en", room.library().collections().get(0).targetLang);
             assertNull(journal.resolveScope(8, new LocalDictionaryRepository(context)).foreignLemma);
             assertNull(journal.storedMastery(7));
             assertEquals(MasteryState.EMPTY, journal.mastery(7));
@@ -90,6 +91,37 @@ public class PersonalMigrationTest {
             assertEquals(2, reopened.library().reviewCount());
         } finally {
             reopened.close();
+        }
+    }
+
+    @Test public void migratesExportedV2WithItsMasteryAndAnswerHistory() throws Exception {
+        try (var fixture = legacyDatabase(2)) {
+            var old = fixture.getWritableDatabase();
+            old.execSQL("INSERT INTO saved VALUES (7,'entry','sense','Cat','кот','custom','note')");
+            old.execSQL("INSERT INTO saved_scope VALUES (7,'en','en','entry','cat')");
+            old.execSQL("INSERT INTO mastery VALUES (7,12,1,1,1,2)");
+            old.execSQL("INSERT INTO study_sessions VALUES ('session','en',100)");
+            old.execSQL("INSERT INTO study_questions VALUES ('session','question',7,'entry','sense','en',"
+                    + "'cat','CHOICE','FOREIGN_TO_RU','cat','кот')");
+            old.execSQL("INSERT INTO study_attempts VALUES ('attempt','session','question','кот',1,101,'2026-11-29')");
+            old.execSQL("INSERT INTO collections VALUES (2,'Words')");
+            old.execSQL("INSERT INTO members VALUES (2,7)");
+        }
+        var room = PersonalDatabase.builder(context, name).build();
+        try {
+            var db = room.getOpenHelper().getWritableDatabase();
+            assertEquals(3, db.getVersion());
+            assertNoForeignKeyErrors(db);
+            var journal = room.study();
+            assertEquals(new MasteryState(12,true,true,true,2),journal.mastery(7));
+            assertTrue(journal.attempt("attempt").correct);
+            assertNull(journal.question("session","question").cardId);
+            assertNull(journal.session("session").closedAt);
+            assertEquals(1,journal.activityDays("2026-11-29","2026-11-29","en").get(0).answers);
+            assertEquals(1,room.library().collectionSize(2));
+            assertEquals("note",room.library().saved().get(0).note);
+        } finally {
+            room.close();
         }
     }
 
@@ -200,10 +232,10 @@ public class PersonalMigrationTest {
         return id;
     }
 
-    private SQLiteOpenHelper legacyDatabase() throws Exception {
+    private SQLiteOpenHelper legacyDatabase(int version) throws Exception {
         var assets = InstrumentationRegistry.getInstrumentation().getContext().getAssets();
         try (var input = new BufferedReader(new InputStreamReader(
-                assets.open("app.lexiflow.data.PersonalDatabase/1.json"), StandardCharsets.UTF_8))) {
+                assets.open("app.lexiflow.data.PersonalDatabase/" + version + ".json"), StandardCharsets.UTF_8))) {
             var json = new StringBuilder();
             String line;
             while ((line = input.readLine()) != null) json.append(line);

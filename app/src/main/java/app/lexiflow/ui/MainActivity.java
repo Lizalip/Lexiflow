@@ -334,6 +334,8 @@ public final class MainActivity extends AppCompatActivity {
                 () -> model.addWord(view,sense));
         add.setEnabled(!view.added());
         addTextAction(rows,R.string.article_sources,() -> showArticleSources(entry));
+        if (sense != null) addTextAction(rows,view.manualKnown() ? R.string.study_unmark_known : R.string.study_mark_known,
+                () -> model.toggleManualKnown(view,sense));
     }
 
     private void chooseMeaning(DictionaryRepository.Entry entry,DictionaryRepository.Sense selected,
@@ -694,7 +696,7 @@ public final class MainActivity extends AppCompatActivity {
                 case 4 -> addCard(item,true);
                 case 5 -> new MaterialAlertDialogBuilder(this).setTitle(R.string.remove_saved)
                         .setMessage(R.string.remove_saved_message).setNegativeButton(android.R.string.cancel,null)
-                        .setPositiveButton(R.string.remove,(confirm,ignored) -> model.changePersonal(library -> library.remove(item.id))).show();
+                        .setPositiveButton(R.string.remove,(confirm,ignored) -> model.removeSaved(item.id)).show();
                 case 6 -> model.learn(item);
                 default -> { }
             }
@@ -876,7 +878,10 @@ public final class MainActivity extends AppCompatActivity {
     private void renderLearning(LinearLayout rows,FoundationViewModel.PersonalView state) {
         var learning = state.learning();
         boolean resume = model.canResumeStudy();
-        if (resume) addAction(rows,getString(R.string.study_resume),() -> open(Screen.STUDY));
+        if (resume) {
+            addAction(rows,getString(R.string.study_resume),() -> open(Screen.STUDY));
+            if (model.quiz().studyId() != null) addTextAction(rows,R.string.study_interrupt,model::interruptStudy);
+        }
         if (learning.ready == 0 && learning.unstudied > 0) {
             newWordsRow(rows,learning.unstudied,!resume);
             reviewWordsRow(rows,learning,false);
@@ -967,6 +972,7 @@ public final class MainActivity extends AppCompatActivity {
                 model.answerQuiz(index);
                 renderPersonal();
             });
+            if (model.recordingAnswer()) button.setEnabled(false);
             if (answered) {
                 button.setOnClickListener(null);
                 button.setClickable(false);

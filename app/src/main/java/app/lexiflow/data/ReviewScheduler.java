@@ -5,6 +5,11 @@ public interface ReviewScheduler {
     record Next(long due, int days) {}
     Next schedule(int previousDays, int rating, long now);
 
+    static int rating(int attempts, int correct, int directions, boolean lastCorrect) {
+        if (!lastCorrect) return 0;
+        return attempts == correct && directions == 3 ? 2 : 1;
+    }
+
     static Next basic(int previousDays, int rating, long now) {
         if (previousDays < 0 || previousDays > 365 || rating < 0 || rating > 2) {
             throw new IllegalArgumentException("invalid review state");

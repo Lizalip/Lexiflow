@@ -35,7 +35,8 @@ final class QuizFactory {
             if (!validOption(answer)) continue;
             var accepted = new ArrayList<>(answers);
             accepted.addAll(TranslationDisplay.alternatives(dictionary.quizKnownTranslations(entry.language(),entry.spelling())));
-            var word = new QuizSession.Word(exercise.id,exercise.savedId,exercise.due,exercise.intervalDays,spelling,entry.language());
+            var word = new QuizSession.Word(exercise.id,exercise.savedId,exercise.due,exercise.intervalDays,
+                    spelling,entry.language(),exercise.sourceAnswer);
             var forward = new ArrayList<String>();
             var reverse = new ArrayList<String>();
             boolean verifiedReverse = exercise.sourceAnswer || entry.senses().stream()

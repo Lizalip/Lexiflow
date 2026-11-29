@@ -262,7 +262,7 @@ public final class FoundationViewModel extends ViewModel {
     private static boolean isAdded(PersonalDatabase.Library library,DictionaryRepository.Entry entry,
                                    DictionaryRepository.Sense sense) {
         long id = library.savedId(entry.id(),sense == null ? "" : sense.id());
-        return id > 0 && (ArticleDisplay.translations(sense,false).isEmpty() || library.hasStudyCard(id));
+        return id > 0;
     }
 
     void addWord(DictionaryView view,DictionaryRepository.Sense sense) {
@@ -303,7 +303,7 @@ public final class FoundationViewModel extends ViewModel {
                     if (marked) excludeUnanswered(savedId);
                     if (screen() == Screen.ENTRY && view == dictionaryView.getValue()) {
                         dictionaryView.setValue(new DictionaryView(view.status(),view.synthetic(),view.hits(),
-                                view.entry(),view.corpusVersion(),view.added(),mastery,Collections.emptyMap()));
+                                view.entry(),view.corpusVersion(),savedId > 0,mastery,Collections.emptyMap()));
                     }
                 });
             } catch (RuntimeException failure) {

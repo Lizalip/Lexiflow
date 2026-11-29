@@ -59,7 +59,7 @@ public class PersonalMigrationTest {
             assertEquals(1, old.getVersion());
             for (String query : LEGACY_QUERIES) {
                 try (var rows = old.rawQuery(query, null)) {
-                    before.put(query, DatabaseUtils.dumpCursorToString(rows));
+                    before.put(query, dumpRows(rows));
                 }
             }
         }
@@ -70,7 +70,7 @@ public class PersonalMigrationTest {
             assertEquals(3, migrated.getVersion());
             for (Map.Entry<String, String> expected : before.entrySet()) {
                 try (var rows = migrated.query(expected.getKey())) {
-                    assertEquals(expected.getKey(), expected.getValue(), DatabaseUtils.dumpCursorToString(rows));
+                    assertEquals(expected.getKey(), expected.getValue(), dumpRows(rows));
                 }
             }
             assertNoForeignKeyErrors(migrated);
@@ -92,6 +92,12 @@ public class PersonalMigrationTest {
         } finally {
             reopened.close();
         }
+    }
+
+    private static String dumpRows(android.database.Cursor cursor) {
+        var result = new StringBuilder();
+        while (cursor.moveToNext()) DatabaseUtils.dumpCurrentRow(cursor,result);
+        return result.toString();
     }
 
     @Test public void migratesExportedV2WithItsMasteryAndAnswerHistory() throws Exception {

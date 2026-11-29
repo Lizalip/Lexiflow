@@ -11,4 +11,8 @@
     <color name="secondary_text">#6A555B</color>
     <color name="editorial_outline">#89737A</color>
     <color name="editorial_divider">#E5D8D9</color>
+    <color name="editorial_accent">@color/burgundy</color>
+    <color name="editorial_surface">@color/paper</color>
+    <color name="hero_muted">@color/rose_pearl</color>
+    <color name="on_editorial_accent">@color/on_burgundy</color>
 </resources>

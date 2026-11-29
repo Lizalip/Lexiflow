@@ -1,4 +1,4 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_checked="true" android:color="@color/burgundy" />
+    <item android:state_checked="true" android:color="@color/editorial_accent" />
     <item android:color="@color/secondary_text" />
 </selector>

@@ -1,0 +1,17 @@
+<resources>
+    <color name="paper">#211C20</color>
+    <color name="editorial_surface">#362A32</color>
+    <color name="ink">#E8DFE1</color>
+    <color name="burgundy">#59313F</color>
+    <color name="editorial_accent">#C59AA7</color>
+    <color name="on_editorial_accent">#211C20</color>
+    <color name="hero_muted">#E9C9D4</color>
+    <color name="blue_pearl">#362A32</color>
+    <color name="rose_pearl">#4B3440</color>
+    <color name="secondary_text">#CDBCC3</color>
+    <color name="editorial_outline">#A18994</color>
+    <color name="editorial_divider">#6C555F</color>
+    <color name="quiz_correct">#8AD6AE</color>
+    <color name="quiz_wrong">#FFABB2</color>
+    <color name="mastery_yellow">#EDBD65</color>
+</resources>

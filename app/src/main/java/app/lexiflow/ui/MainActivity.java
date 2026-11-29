@@ -43,11 +43,21 @@ public final class MainActivity extends AppCompatActivity {
         }
     };
 
+    @Override protected void attachBaseContext(android.content.Context base) {
+        Appearance.read(base).apply();
+        super.attachBaseContext(base);
+    }
+
     @Override protected void onCreate(Bundle savedState) {
         super.onCreate(savedState);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         setContentView(R.layout.activity_main);
         View root = findViewById(R.id.root);
+        boolean light = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                != android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        var bars = WindowCompat.getInsetsController(getWindow(),root);
+        bars.setAppearanceLightStatusBars(light);
+        bars.setAppearanceLightNavigationBars(light);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
@@ -213,6 +223,8 @@ public final class MainActivity extends AppCompatActivity {
         if (state == null) return;
         if (screen == Screen.SETTINGS) {
             rows.removeAllViews();
+            addOutlineAction(rows,getString(R.string.appearance_setting,getString(appearanceLabel(Appearance.read(this)))),
+                    this::chooseAppearance);
             addOutlineAction(rows,getString(R.string.mastery_display) + " · " + getString(masteryModeLabel(model.masteryMode())),
                     this::chooseMasteryMode);
             heading.setText(switch (state.status()) {
@@ -422,8 +434,27 @@ public final class MainActivity extends AppCompatActivity {
         if (mastery == null) return;
         int size = getResources().getDimensionPixelSize(R.dimen.mastery_ring_size);
         var params = new LinearLayout.LayoutParams(size,size);
-        params.setMarginStart(getResources().getDimensionPixelSize(R.dimen.space_small));
-        row.addView(new MasteryRing(this,mastery),params);
+        params.setMarginEnd(getResources().getDimensionPixelSize(R.dimen.space_small));
+        row.addView(new MasteryRing(this,mastery),0,params);
+    }
+
+    private int appearanceLabel(Appearance appearance) {
+        return switch (appearance) {
+            case LIGHT -> R.string.appearance_light;
+            case DARK -> R.string.appearance_dark;
+            case SYSTEM -> R.string.appearance_system;
+        };
+    }
+
+    private void chooseAppearance() {
+        var modes = Appearance.values();
+        var labels = java.util.Arrays.stream(modes).map(mode -> getString(appearanceLabel(mode))).toArray(String[]::new);
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.appearance_title)
+                .setSingleChoiceItems(labels,Appearance.read(this).ordinal(),(dialog,index) -> {
+                    dialog.dismiss();
+                    modes[index].select(this);
+                    renderDictionary();
+                }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
     private static java.util.Set<String> metadataValues(java.util.List<DictionaryRepository.Metadata> metadata,
@@ -451,7 +482,7 @@ public final class MainActivity extends AppCompatActivity {
             var layout = text.getLayout();
             if (layout == null || layout.getLineCount() == 0
                     || layout.getEllipsisCount(layout.getLineCount()-1) == 0) return;
-            text.setTextColor(getColor(R.color.burgundy));
+            text.setTextColor(getColor(R.color.editorial_accent));
             text.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.article_pronunciations)
                     .setMessage(full).setPositiveButton(android.R.string.ok,null).show());
             ViewCompat.replaceAccessibilityAction(text,androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -762,7 +793,7 @@ public final class MainActivity extends AppCompatActivity {
             activity.addView(bars,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,height));
             for (var day : stats.month()) {
                 var bar = new View(this);
-                bar.setBackgroundColor(getColor(day.answers() == 0 ? R.color.editorial_divider : R.color.burgundy));
+                bar.setBackgroundColor(getColor(day.answers() == 0 ? R.color.editorial_divider : R.color.editorial_accent));
                 var params = new LinearLayout.LayoutParams(0,Math.max(2,Math.round(height*(float)day.answers()/maximum)),1f);
                 params.setMarginEnd(1);
                 bars.addView(bar,params);

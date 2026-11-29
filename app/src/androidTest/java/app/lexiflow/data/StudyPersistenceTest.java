@@ -174,6 +174,11 @@ public class StudyPersistenceTest {
         journal.setManualKnown(second.savedId(),true,103);
         assertEquals(1,journal.knownLemmaCount("en"));
         assertEquals(0,journal.learningLemmaCount());
+        journal.setManualKnown(second.savedId(),false,104);
+        assertEquals(0,journal.knownLemmaCount("en"));
+        assertEquals(1,journal.learningLemmaCount());
+        assertTrue(room.closeStudy(session,COMPLETED,105));
+        assertEquals(2,journal.activityDays(DAY.toString(),DAY.toString(),"en").get(0).answers);
     }
 
     private StudyJournal.CardSnapshot save(String language,String lemma,String sense,long due,int days) {

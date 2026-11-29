@@ -35,6 +35,8 @@ research/data/interim/
 **/build/
 /artifacts/stage2-p4a/*.apk
 /artifacts/stage2-p4b/*.apk
+/artifacts/stage2-p4c/*.apk
+/artifacts/stage2-p4c/*.png
 local.properties
 .idea/
 *.iml

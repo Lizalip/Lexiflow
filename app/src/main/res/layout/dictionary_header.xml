@@ -16,7 +16,7 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:minHeight="@dimen/action_touch_target"
                 android:textColor="@color/on_burgundy" android:paddingHorizontal="@dimen/space_compact"
-                app:strokeColor="@color/rose_pearl" app:icon="@drawable/ic_swap"
+                app:strokeColor="@color/hero_muted" app:icon="@drawable/ic_swap"
                 app:iconTint="@color/on_burgundy" app:iconPadding="@dimen/space_small"
                 app:rippleColor="@color/rose_pearl" />
         </LinearLayout>
@@ -29,10 +29,10 @@
             android:id="@+id/query_box" style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_compact" app:hintEnabled="false"
-            app:boxBackgroundColor="@color/paper" app:boxStrokeColor="@color/burgundy"
+            app:boxBackgroundColor="@color/paper" app:boxStrokeColor="@color/editorial_accent"
             app:boxCornerRadiusTopStart="@dimen/search_field_radius" app:boxCornerRadiusTopEnd="@dimen/search_field_radius"
             app:boxCornerRadiusBottomStart="@dimen/search_field_radius" app:boxCornerRadiusBottomEnd="@dimen/search_field_radius"
-            app:startIconDrawable="@drawable/ic_search" app:startIconTint="@color/burgundy"
+            app:startIconDrawable="@drawable/ic_search" app:startIconTint="@color/editorial_accent"
             app:endIconMode="clear_text" app:endIconTint="@color/secondary_text">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/query" android:layout_width="match_parent" android:layout_height="wrap_content"

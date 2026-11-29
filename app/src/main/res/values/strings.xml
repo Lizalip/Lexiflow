@@ -66,7 +66,6 @@
     <string name="collection_add_recent">Недавно сохранённые слова</string>
     <string name="study_assess">Как вспомнили ответ?</string>
     <string name="progress_library">Мой словарь и обучение</string>
-    <string name="progress_overview">Сохранённых записей: %1$d\nКарточек: %2$d\nОтветов за всё время: %3$d</string>
     <string name="progress_month">Активность за 30 дней</string>
     <string name="progress_month_empty">За последние 30 дней ответов пока нет.</string>
     <string name="progress_chart_range">%1$s — %2$s</string>
@@ -76,7 +75,6 @@
     <string name="progress_stage2_completed">Выполнено заданий — %1$d</string>
     <string name="progress_stage2_definition">Лемма считается известной, если известно хотя бы одно её значение. Активность учитывается по сохранённым ответам Stage 2.</string>
     <string name="progress_day">%1$s · %2$d</string>
-    <string name="progress_plan">Предстоящие повторения</string>
     <string name="progress_ready">Рекомендуем повторить: %1$d</string>
     <string name="study_new_count">Учить новые слова · %1$d</string>
     <string name="study_add_sense">Учить значение %1$d</string>
@@ -97,6 +95,11 @@
     <string name="study_minutes">через %1$d мин.</string>
     <string name="study_days">через %1$d дн.</string>
     <string name="settings">Настройки</string>
+    <string name="appearance_title">Тема оформления</string>
+    <string name="appearance_setting">Тема оформления · %1$s</string>
+    <string name="appearance_light">Светлая</string>
+    <string name="appearance_dark">Тёмная</string>
+    <string name="appearance_system">Системная</string>
     <string name="entry">Словарная статья</string>
     <string name="collections">Подборки</string>
     <string name="progress">Прогресс</string>
@@ -154,7 +157,6 @@
     <string name="article_other_translations">Другие переводы</string>
     <string name="article_pronunciations">Варианты произношения:</string>
     <string name="article_show_pronunciations">Все варианты произношения</string>
-    <string name="article_pos">Часть речи: %1$s</string>
     <string name="article_level">Уровень CEFR: %1$s</string>
     <string name="article_more">Подробнее</string>
     <string name="add_word">Добавить в словарь</string>

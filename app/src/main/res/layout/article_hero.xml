@@ -14,7 +14,7 @@
             <TextView android:id="@+id/article_pos_tag" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_marginStart="@dimen/space_small"
                 android:maxWidth="100dp" android:textAppearance="?attr/textAppearanceLabelMedium"
-                android:textColor="@color/burgundy" android:visibility="gone" />
+                android:textColor="@color/editorial_accent" android:visibility="gone" />
         </LinearLayout>
         <LinearLayout android:id="@+id/article_ipa" android:orientation="vertical"
             android:layout_width="match_parent" android:layout_height="wrap_content" />

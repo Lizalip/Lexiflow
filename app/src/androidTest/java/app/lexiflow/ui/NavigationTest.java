@@ -128,6 +128,83 @@ public class NavigationTest {
         }
     }
 
+    @Test public void themePersistsAcrossRecreationAndCoreScreensRemainReachable() throws Exception {
+        var instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+        var context = instrumentation.getTargetContext();
+        org.junit.Assume.assumeTrue(app.lexiflow.data.LocalDictionaryRepository.isResearchProfile(context));
+        Appearance original = Appearance.read(context);
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(Appearance.LIGHT::select);
+            awaitTheme(scenario,false);
+            awaitDictionary(scenario);
+            onView(withId(R.id.query)).perform(click(),replaceText("book"),closeSoftKeyboard());
+            awaitDictionary(scenario);
+            IsolatedPersonalFlowTest.capture(scenario,"p4c-search-light");
+            openBook(scenario);
+            IsolatedPersonalFlowTest.capture(scenario,"p4c-article-light");
+
+            openProfileShortcut(scenario,R.id.profile_settings);
+            var originalModel = new java.util.concurrent.atomic.AtomicReference<FoundationViewModel>();
+            scenario.onActivity(activity -> originalModel.set(new ViewModelProvider(activity).get(FoundationViewModel.class)));
+            chooseTheme(context,R.string.appearance_dark);
+            awaitTheme(scenario,true);
+            scenario.recreate();
+            awaitTheme(scenario,true);
+            scenario.onActivity(activity -> {
+                var model = new ViewModelProvider(activity).get(FoundationViewModel.class);
+                org.junit.Assert.assertSame(originalModel.get(),model);
+                assertEquals(Screen.SETTINGS,model.screen());
+                assertEquals("book",model.query());
+                assertEquals(Appearance.DARK,Appearance.read(activity));
+            });
+
+            chooseTheme(context,R.string.appearance_system);
+            assertEquals(Appearance.SYSTEM,Appearance.read(context));
+            chooseTheme(context,R.string.appearance_dark);
+            awaitTheme(scenario,true);
+            selectPrimary(scenario,R.id.search);
+            awaitDictionary(scenario);
+            IsolatedPersonalFlowTest.capture(scenario,"p4c-search-dark");
+            openBook(scenario);
+            IsolatedPersonalFlowTest.capture(scenario,"p4c-article-dark");
+            openProfileShortcut(scenario,R.id.profile_vocabulary);
+            onView(withId(R.id.saved_query)).check(matches(isDisplayed()));
+            selectPrimary(scenario,R.id.review);
+            onView(withId(R.id.title)).check(matches(withText(R.string.review)));
+        } finally {
+            instrumentation.runOnMainSync(() -> original.select(context));
+        }
+    }
+
+    private static void chooseTheme(android.content.Context context,int label) {
+        onView(withText(startsWith(context.getString(R.string.appearance_title)))).perform(scrollTo(),click());
+        onView(withText(label)).perform(click());
+    }
+
+    private static void awaitTheme(ActivityScenario<MainActivity> scenario,boolean dark) {
+        var matches = new java.util.concurrent.atomic.AtomicBoolean();
+        long until = android.os.SystemClock.elapsedRealtime()+10_000;
+        do {
+            scenario.onActivity(activity -> {
+                int night = activity.getResources().getConfiguration().uiMode
+                        & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+                matches.set(dark == (night == android.content.res.Configuration.UI_MODE_NIGHT_YES));
+            });
+            if (matches.get()) return;
+            android.os.SystemClock.sleep(100);
+        } while (android.os.SystemClock.elapsedRealtime()<until);
+        throw new AssertionError("Theme was not applied");
+    }
+
+    private static void openBook(ActivityScenario<MainActivity> scenario) throws InterruptedException {
+        var hit = new java.util.concurrent.atomic.AtomicReference<DictionaryRepository.Hit>();
+        scenario.onActivity(activity -> hit.set(new ViewModelProvider(activity).get(FoundationViewModel.class)
+                .dictionaryView.getValue().hits().stream().filter(row -> "book".equals(row.spelling())).findFirst().orElseThrow()));
+        onView(withTagValue(org.hamcrest.Matchers.is((Object)hit.get().senseId()))).perform(scrollTo(),click());
+        awaitDictionary(scenario);
+        onView(withId(R.id.article_word)).check(matches(withText("book")));
+    }
+
     @Test public void reverseSearchOpensSenseAndRestoresResultsOnBack() throws InterruptedException {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             awaitDictionary(scenario);

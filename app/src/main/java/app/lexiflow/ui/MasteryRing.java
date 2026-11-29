@@ -14,6 +14,8 @@ final class MasteryRing extends View {
     private final int track;
     private final float stroke;
 
+    MasteryRing(Context context) { this(context,MasteryState.EMPTY); }
+
     MasteryRing(Context context,MasteryState state) {
         super(context);
         display = MasteryDisplay.from(state);

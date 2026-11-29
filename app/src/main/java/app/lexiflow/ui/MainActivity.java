@@ -152,7 +152,7 @@ public final class MainActivity extends AppCompatActivity {
         } else {
             toolbar.setNavigationIcon(null);
         }
-        toolbar.getMenu().findItem(R.id.settings).setVisible(screen != Screen.SETTINGS);
+        toolbar.getMenu().findItem(R.id.settings).setVisible(screen != Screen.SETTINGS && screen != Screen.STUDY_PREP);
         toolbar.getMenu().findItem(R.id.vocabulary_collections).setVisible(screen == Screen.VOCABULARY);
         toolbar.getMenu().findItem(R.id.vocabulary_display).setVisible(screen == Screen.VOCABULARY);
         navigation.setVisibility(nested ? View.GONE : View.VISIBLE);
@@ -165,7 +165,8 @@ public final class MainActivity extends AppCompatActivity {
         boolean showTitle = screen != Screen.ENTRY && screen != Screen.STUDY
                 && (screen != Screen.COLLECTIONS || model.collection()==0);
         findViewById(R.id.title).setVisibility(showTitle ? View.VISIBLE : View.GONE);
-        findViewById(R.id.screen_panel).setVisibility(screen == Screen.COLLECTIONS || screen == Screen.STUDY
+        findViewById(R.id.study_next).setVisibility(View.GONE);
+        findViewById(R.id.screen_panel).setVisibility(screen == Screen.COLLECTIONS || screen == Screen.STUDY || screen == Screen.STUDY_PREP
                 || screen == Screen.REVIEW ? View.GONE : View.VISIBLE);
         findViewById(R.id.research_banner).setVisibility(View.GONE);
         setTitle(screen == Screen.ENTRY ? R.string.app_name : screen.title);
@@ -295,8 +296,12 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void renderEntry(LinearLayout rows,FoundationViewModel.DictionaryView view) {
+        renderEntry(rows,view,ArticleDisplay.selectedSense(view.entry(),model.selectedSense()),false);
+    }
+
+    private void renderEntry(LinearLayout rows,FoundationViewModel.DictionaryView view,
+                             DictionaryRepository.Sense sense,boolean inStudy) {
         var entry = view.entry();
-        var sense = ArticleDisplay.selectedSense(entry,model.selectedSense());
         var translations = ArticleDisplay.translations(sense,view.corpusVersion()!=null
                 && view.corpusVersion().startsWith("research-"));
         View hero = getLayoutInflater().inflate(R.layout.article_hero,rows,false);
@@ -308,7 +313,7 @@ public final class MainActivity extends AppCompatActivity {
         if (translations.size() > 1) variants.setText(getString(R.string.article_variants,String.join(", ",translations)));
         addPronunciation(hero.findViewById(R.id.article_word_line),entry.spelling(),entry.language());
         if (view.synthetic()) addDetail(hero.findViewById(R.id.article_hero_content),getString(R.string.dictionary_synthetic));
-        if (entry.senses().size() > 1) {
+        if (!inStudy && entry.senses().size() > 1) {
             addTextAction(hero.findViewById(R.id.article_hero_content),R.string.article_other_translations,
                     () -> chooseMeaning(entry,sense,view));
         }
@@ -330,12 +335,17 @@ public final class MainActivity extends AppCompatActivity {
         articleExamples(rows,sense,metadata);
         var details = articleDetails(entry,sense,metadata);
         if (!details.isEmpty()) expandable(rows,R.string.article_more,content -> addDetail(content,String.join("\n\n",details)));
-        var add = addAction(rows,getString(view.added() ? R.string.word_in_vocabulary : R.string.add_word),
-                () -> model.addWord(view,sense));
-        add.setEnabled(!view.added());
+        if (!inStudy) {
+            var add = addAction(rows,getString(view.added() ? R.string.word_in_vocabulary : R.string.add_word),
+                    () -> model.addWord(view,sense));
+            add.setEnabled(!view.added());
+        }
         addTextAction(rows,R.string.article_sources,() -> showArticleSources(entry));
         if (sense != null) addTextAction(rows,view.manualKnown() ? R.string.study_unmark_known : R.string.study_mark_known,
-                () -> model.toggleManualKnown(view,sense));
+                () -> {
+                    if (inStudy) model.toggleStudyKnown(view,sense);
+                    else model.toggleManualKnown(view,sense);
+                });
     }
 
     private void chooseMeaning(DictionaryRepository.Entry entry,DictionaryRepository.Sense selected,
@@ -531,6 +541,11 @@ public final class MainActivity extends AppCompatActivity {
         LinearLayout rows = findViewById(R.id.results);
         pronunciationControls.clear();
         rows.removeAllViews();
+        findViewById(R.id.study_next).setVisibility(View.GONE);
+        if (screen == Screen.STUDY_PREP) {
+            renderPreparation(rows);
+            return;
+        }
         if (screen == Screen.STUDY) {
             findViewById(R.id.screen_panel).setVisibility(View.GONE);
             renderQuiz(rows);
@@ -895,8 +910,46 @@ public final class MainActivity extends AppCompatActivity {
             addTextAction(rows,state.savedCount()==0 ? R.string.study_find_word : R.string.study_open_saved,
                     () -> open(state.savedCount()==0 ? Screen.SEARCH : Screen.VOCABULARY));
         }
-        navigationRow(rows,R.drawable.ic_settings,getString(R.string.quiz_select_length),
-                getString(R.string.quiz_length,model.studyLimit()),false,this::chooseStudyLength);
+    }
+
+    private void renderPreparation(LinearLayout rows) {
+        var settings = model.studySettings();
+        if (model.studyDemo()) {
+            addDetail(rows,getString(settings.premium() ? R.string.study_demo_premium : R.string.study_free_mode));
+            addTextAction(rows,R.string.study_demo_settings,this::studyDemoSettings);
+        }
+        if (model.preparingStudy()) {
+            addDetail(rows,getString(R.string.study_loading_body));
+            return;
+        }
+        var draft = model.preparedQuiz();
+        if (draft == null || draft.finished()) {
+            addDetail(rows,getString(R.string.quiz_none_available));
+            return;
+        }
+        addDetail(rows,getString(R.string.study_prepared,draft.total(),draft.newWords(),draft.wordsToReview()));
+        addAction(rows,getString(R.string.study_begin),() -> {
+            model.startPreparedStudy();
+            renderPersonal();
+        });
+    }
+
+    private void studyDemoSettings() {
+        if (!model.studySettings().premium()) {
+            new MaterialAlertDialogBuilder(this).setTitle(R.string.study_demo_settings)
+                    .setItems(new String[]{getString(R.string.study_demo_premium)},(dialog,which) -> model.enableStudyPremium())
+                    .setNegativeButton(android.R.string.cancel,null).show();
+            return;
+        }
+        int[] labels = {R.string.quiz_select_length,R.string.study_enabled_types,R.string.study_use_free};
+        String[] items = java.util.Arrays.stream(labels).mapToObj(this::getString).toArray(String[]::new);
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.study_demo_premium).setItems(items,(dialog,which) -> {
+            switch (which) {
+                case 0 -> chooseStudyLength();
+                case 1 -> chooseStudyTypes();
+                case 2 -> model.setStudySettings(StudySettings.FREE);
+            }
+        }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
     private void newWordsRow(LinearLayout rows,int count,boolean primary) {
@@ -917,14 +970,37 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void chooseStudyLength() {
+        var settings = model.studySettings();
         int[] lengths = {10,20,30};
         String[] labels = java.util.Arrays.stream(lengths).mapToObj(value -> getString(R.string.quiz_length,value))
                 .toArray(String[]::new);
         new MaterialAlertDialogBuilder(this).setTitle(R.string.quiz_select_length)
-                .setSingleChoiceItems(labels,(model.studyLimit()-10)/10,(dialog,index) -> {
-                    model.setStudyLimit(lengths[index]);
+                .setSingleChoiceItems(labels,(settings.limit()-10)/10,(dialog,index) -> {
+                    model.setStudySettings(new StudySettings(true,lengths[index],settings.categories()));
                     dialog.dismiss();
                 }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    private void chooseStudyTypes() {
+        var settings = model.studySettings();
+        int[] names = {R.string.study_type_choice,R.string.study_type_written,R.string.study_type_letters,R.string.study_type_context};
+        String[] labels = java.util.Arrays.stream(names).mapToObj(this::getString).toArray(String[]::new);
+        boolean[] checked = new boolean[names.length];
+        for (int i=0;i<checked.length;i++) checked[i] = (settings.categories() & (1<<i)) != 0;
+        var dialog = new MaterialAlertDialogBuilder(this).setTitle(R.string.study_enabled_types)
+                .setMultiChoiceItems(labels,checked,(ignored,which,value) -> checked[which] = value)
+                .setPositiveButton(R.string.save,null).setNegativeButton(android.R.string.cancel,null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(view -> {
+            int mask = 0;
+            for (int i=0;i<checked.length;i++) if (checked[i]) mask |= 1<<i;
+            if (mask == 0) {
+                Toast.makeText(this,R.string.study_type_required,Toast.LENGTH_SHORT).show();
+                return;
+            }
+            model.setStudySettings(new StudySettings(true,settings.limit(),mask));
+            dialog.dismiss();
+        }));
+        dialog.show();
     }
 
     private void renderQuiz(LinearLayout rows) {
@@ -937,33 +1013,39 @@ public final class MainActivity extends AppCompatActivity {
         if (quiz.finished()) {
             View summary = getLayoutInflater().inflate(R.layout.quiz_summary,rows,false);
             ((TextView)summary.findViewById(R.id.summary_tasks)).setText(String.valueOf(quiz.answered()));
-            ((TextView)summary.findViewById(R.id.summary_words)).setText(String.valueOf(quiz.uniqueWords()));
+            ((TextView)summary.findViewById(R.id.summary_correct)).setText(String.valueOf(quiz.correct()));
+            ((TextView)summary.findViewById(R.id.summary_words)).setText(String.valueOf(quiz.newlyKnown()));
             rows.addView(summary);
             if (quiz.saved()) {
-                addAction(rows,getString(R.string.open_progress),() -> open(Screen.PROGRESS));
-                addOutlineAction(rows,getString(R.string.study_home),() -> open(Screen.REVIEW));
+                addAction(rows,getString(R.string.study_done),() -> open(Screen.REVIEW));
+                addOutlineAction(rows,getString(R.string.open_progress),() -> open(Screen.PROGRESS));
             } else if (model.grading()) addDetail(rows,getString(R.string.quiz_saving));
             else addAction(rows,getString(R.string.quiz_retry_save),() -> { model.advanceQuiz(); renderPersonal(); });
             return;
         }
         var question = quiz.question();
         addSectionHeading(rows,getString(R.string.review));
-        addDetail(rows,getString(R.string.quiz_position,quiz.position()+1,quiz.total()));
-        var progress = (com.google.android.material.progressindicator.LinearProgressIndicator)getLayoutInflater()
-                .inflate(R.layout.activity_day,rows,false);
-        progress.setMax(quiz.total());
-        progress.setProgress(quiz.position()+1);
-        rows.addView(progress);
-        boolean englishFirst = "en".equals(question.word().language()) != question.reverse();
-        addDetail(rows,getString(R.string.quiz_instruction,
-                getString(englishFirst ? R.string.forward_search : R.string.reverse_search)));
+        String instruction = switch (question.kind()) {
+            case CHOICE -> !question.word().sourceAnswer() ? getString(R.string.quiz_personal_instruction)
+                    : getString(R.string.quiz_instruction,getString(
+                    question.direction() == app.lexiflow.data.MasteryState.Direction.FOREIGN_TO_RU
+                            ? R.string.forward_search : R.string.reverse_search));
+            case WRITTEN_TRANSLATION -> getString(R.string.quiz_written_instruction);
+            case MISSING_LETTERS -> getString(R.string.quiz_letters_instruction);
+            case CONTEXT_CHOICE -> getString(R.string.quiz_context_choice_instruction);
+            case CONTEXT_INPUT -> getString(R.string.quiz_context_input_instruction);
+        };
+        addDetail(rows,instruction);
         var prompt = inflateArticleDetail(rows);
         prompt.setTextAppearance(R.style.PageHeading);
         prompt.setText(question.prompt());
         prompt.setAccessibilityHeading(true);
         rows.addView(prompt);
+        if (!question.cue().isEmpty()) addDetail(rows,question.cue());
+        if (!question.source().isEmpty()) addDetail(rows,question.source());
 
-        boolean answered = quiz.selected() >= 0;
+        boolean answered = quiz.hasAnswer();
+        if (question.options().isEmpty() && !answered) renderTypedAnswer(rows);
         for (int i=0;i<question.options().size();i++) {
             int index = i;
             String option = question.options().get(i);
@@ -991,10 +1073,45 @@ public final class MainActivity extends AppCompatActivity {
             }
         }
         if (answered) {
-            boolean correct = question.correct().equals(question.options().get(quiz.selected()));
+            boolean correct = quiz.lastCorrect();
             addDetail(rows,getString(correct ? R.string.quiz_correct : R.string.quiz_incorrect));
-            addAction(rows,getString(R.string.quiz_continue),() -> { model.advanceQuiz(); renderPersonal(); });
+            if (!correct && question.options().isEmpty()) addDetail(rows,getString(R.string.quiz_expected_answer,question.correct()));
+            var article = model.answerArticle();
+            if (article == null) addDetail(rows,getString(R.string.entry_unavailable));
+            else renderEntry(rows,article,ArticleDisplay.selectedSense(article.entry(),question.word().senseId()),true);
+            View next = findViewById(R.id.study_next);
+            next.setVisibility(View.VISIBLE);
+            next.setEnabled(!model.markingStudyKnown());
+            next.setOnClickListener(view -> {
+                model.advanceQuiz();
+                renderPersonal();
+                findViewById(R.id.scroll).scrollTo(0,0);
+            });
         }
+    }
+
+    private void renderTypedAnswer(LinearLayout rows) {
+        var input = new TextInputEditText(this);
+        input.setHint(R.string.quiz_answer_hint);
+        input.setSingleLine(true);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setText(model.answerDraft());
+        input.setEnabled(!model.recordingAnswer());
+        rows.addView(input,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+        var submit = addAction(rows,getString(R.string.quiz_submit),() -> {
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
+            model.submitTypedAnswer();
+            renderPersonal();
+        });
+        submit.setEnabled(!model.recordingAnswer() && !model.answerDraft().trim().isEmpty());
+        input.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence value,int start,int before,int count) {
+                model.setAnswerDraft(value.toString());
+                submit.setEnabled(!model.recordingAnswer() && !value.toString().trim().isEmpty());
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        });
     }
 
     private void addDetail(LinearLayout rows,CharSequence text) {

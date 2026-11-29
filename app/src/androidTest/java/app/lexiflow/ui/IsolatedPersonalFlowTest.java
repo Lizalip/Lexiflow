@@ -115,6 +115,7 @@ public class IsolatedPersonalFlowTest {
             onView(withId(R.id.review)).perform(click());
             await(scenario,state -> state.screen() == Screen.REVIEW && state.learning().unstudied == 1,"one value counted");
             action(R.string.study_new_mode);
+            RealResearchFlowTest.beginPrepared(scenario);
             var first = RealResearchFlowTest.awaitQuiz(scenario,quiz -> quiz.question()!=null).question();
             assertEquals(custom,first.correct());
             capture(scenario,"06-review-front");
@@ -122,9 +123,9 @@ public class IsolatedPersonalFlowTest {
             scenario.recreate();
             RealResearchFlowTest.awaitQuiz(scenario,quiz -> quiz.selected()>=0);
             capture(scenario,"07-review-answer");
-            action(R.string.quiz_continue);
+            onView(withId(R.id.study_next)).perform(click());
             RealResearchFlowTest.awaitQuiz(scenario,QuizSession::saved);
-            action(R.string.study_home);
+            action(R.string.study_done);
             onView(withId(R.id.progress)).perform(click());
             await(scenario,state -> state.screen() == Screen.PROGRESS && state.reviewed() == 1
                     && state.successful() == 1,"reviews counted");

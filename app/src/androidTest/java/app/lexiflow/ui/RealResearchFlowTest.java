@@ -120,14 +120,16 @@ public class RealResearchFlowTest {
                 assertEquals("due new values",1,state.learning().unstudied);
             });
             assertNoReviewDate();
-            action(R.string.quiz_select_length);
-            onView(withText(target.getString(R.string.quiz_length,10))).perform(click());
-            onView(withText(target.getString(R.string.quiz_length,10))).check(matches(isDisplayed()));
             action(R.string.study_by_collection);
             await(scenario,state -> state.screen()==Screen.COLLECTIONS && state.collection()==0,"study by collection");
             onView(withText(COLLECTION)).perform(scrollTo(),click());
             await(scenario,state -> state.collection()!=0 && state.rowCount()==1,"collection ready to study");
             action(R.string.study_collection);
+            action(R.string.study_demo_settings);
+            onView(withText(R.string.study_demo_premium)).perform(click());
+            scenario.onActivity(activity -> new ViewModelProvider(activity).get(FoundationViewModel.class)
+                    .setStudySettings(new StudySettings(true,10,StudySettings.Category.CHOICE.bit())));
+            beginPrepared(scenario);
             var quiz = awaitQuiz(scenario,value -> value.question()!=null);
             var first = quiz.question();
             assertEquals("book",first.word().spelling());
@@ -161,7 +163,8 @@ public class RealResearchFlowTest {
             assertNotNull(finished.nextDue());
             onView(withText(R.string.review_session_finished)).check(matches(isDisplayed()));
             onView(withId(R.id.summary_tasks)).check(matches(withText("3")));
-            onView(withId(R.id.summary_words)).check(matches(withText("1")));
+            onView(withId(R.id.summary_correct)).check(matches(withText("2")));
+            onView(withId(R.id.summary_words)).check(matches(withText("0")));
             onView(withText(startsWith("Точность"))).check(doesNotExist());
             assertNoReviewDate();
             capture(scenario,"10-session-summary");
@@ -170,13 +173,14 @@ public class RealResearchFlowTest {
                     state.activity().get(6).reviews()==1,"summary opens progress");
             assertNoReviewDate();
             capture(scenario,"08-progress");
-            action(R.string.study_home);
+            action(R.string.study_done);
             await(scenario,state -> state.screen()==Screen.REVIEW && state.learning().nextDue!=null,"next review scheduled");
             onView(withText(R.string.study_review_early)).check(matches(isDisplayed()));
             action(R.string.study_by_collection);
             await(scenario,state -> state.screen()==Screen.COLLECTIONS
                     && state.collection()!=0 && state.rowCount()==1,"returned to the learned collection");
             action(R.string.study_collection);
+            beginPrepared(scenario);
             var practice = awaitQuiz(scenario,value -> value.question()!=null);
             assertEquals(first.word().spelling(),practice.question().word().spelling());
             assertEquals(finished.nextDue().longValue(),practice.question().word().due());
@@ -186,10 +190,11 @@ public class RealResearchFlowTest {
                 action(R.string.quiz_continue);
             }
             assertEquals(finished.nextDue(),awaitQuiz(scenario,QuizSession::saved).nextDue());
-            action(R.string.study_home);
+            action(R.string.study_done);
             await(scenario,state -> state.screen()==Screen.REVIEW && state.learning().studied==1
                     && state.learning().ready==0,"optional practice keeps the recommendation");
             action(R.string.study_review_mode);
+            beginPrepared(scenario);
             assertEquals(first.word().spelling(),awaitQuiz(scenario,value -> value.question()!=null).question().word().spelling());
             back();
             capture(scenario,"11-learning");
@@ -352,13 +357,14 @@ public class RealResearchFlowTest {
             onView(withId(R.id.review)).perform(click());
             await(scenario,state -> state.screen() == Screen.REVIEW && state.learning().unstudied == 1,"one value counted");
             action(R.string.study_new_mode);
+            beginPrepared(scenario);
             assertEquals(CUSTOM,awaitQuiz(scenario,quiz -> quiz.question()!=null).question().correct());
             capture(scenario,"06-review-front");
             chooseQuizOption(scenario,CUSTOM);
             capture(scenario,"07-review-answer");
             action(R.string.quiz_continue);
             awaitQuiz(scenario,QuizSession::saved);
-            action(R.string.study_home);
+            action(R.string.study_done);
             onView(withId(R.id.progress)).perform(click());
             await(scenario,state -> state.screen()==Screen.PROGRESS && state.reviewed()==1,"statistics updated");
             capture(scenario,"08-progress");
@@ -452,11 +458,12 @@ public class RealResearchFlowTest {
             onView(withId(R.id.review)).perform(click());
             await(scenario,state -> state.screen() == Screen.REVIEW && state.learning().unstudied == 1,"new value counted");
             action(R.string.study_new_mode);
+            beginPrepared(scenario);
             assertEquals("Local trial gloss",awaitQuiz(scenario,quiz -> quiz.question()!=null).question().correct());
             chooseQuizOption(scenario,"Local trial gloss");
             action(R.string.quiz_continue);
             awaitQuiz(scenario,QuizSession::saved);
-            action(R.string.study_home);
+            action(R.string.study_done);
             onView(withId(R.id.progress)).perform(click());
             await(scenario,state -> state.screen()==Screen.PROGRESS && state.reviewed()==2 && state.cards()==4,
                     "both languages retain review history");
@@ -1069,9 +1076,32 @@ public class RealResearchFlowTest {
         throw new AssertionError("quiz state did not become available");
     }
     static void chooseQuizOption(ActivityScenario<MainActivity> scenario,String answer) {
-        onView(org.hamcrest.Matchers.allOf(isAssignableFrom(com.google.android.material.button.MaterialButton.class),
-                withText(answer))).perform(scrollTo(),click());
-        awaitQuiz(scenario,quiz -> quiz.selected() >= 0);
+        var question = awaitQuiz(scenario,quiz -> quiz.question() != null).question();
+        if (question.options().isEmpty()) {
+            onView(withHint(R.string.quiz_answer_hint)).perform(scrollTo(),replaceText(answer),closeSoftKeyboard());
+            action(R.string.quiz_submit);
+        } else {
+            onView(org.hamcrest.Matchers.allOf(isAssignableFrom(com.google.android.material.button.MaterialButton.class),
+                    withText(answer))).perform(scrollTo(),click());
+        }
+        awaitQuiz(scenario,QuizSession::hasAnswer);
+    }
+
+    static void beginPrepared(ActivityScenario<MainActivity> scenario) {
+        var ready = new java.util.concurrent.atomic.AtomicBoolean();
+        long until = SystemClock.elapsedRealtime()+15_000;
+        do {
+            scenario.onActivity(activity -> {
+                var model = new ViewModelProvider(activity).get(FoundationViewModel.class);
+                ready.set(!model.preparingStudy() && model.preparedQuiz() != null && !model.preparedQuiz().finished());
+            });
+            if (ready.get()) {
+                action(R.string.study_begin);
+                return;
+            }
+            SystemClock.sleep(100);
+        } while (SystemClock.elapsedRealtime()<until);
+        throw new AssertionError("study preparation did not produce a question");
     }
     private static void selectTab(ActivityScenario<MainActivity> scenario,int tab,Screen expected) {
         var current = new java.util.concurrent.atomic.AtomicReference<Screen>();
@@ -1097,6 +1127,10 @@ public class RealResearchFlowTest {
         awaitAvailable(scenario);
     }
     private static void action(int label) {
+        if (label == R.string.quiz_continue) {
+            onView(withId(R.id.study_next)).perform(click());
+            return;
+        }
         onView(org.hamcrest.Matchers.allOf(withText(label),withEffectiveVisibility(Visibility.VISIBLE)))
                 .perform(scrollTo(),click());
     }

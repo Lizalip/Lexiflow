@@ -135,6 +135,25 @@ public class StudyPersistenceTest {
         assertEquals(deWord.savedId(),room.library().quizQueue(100,0,deCollection,20,"de").get(0).savedId);
     }
 
+    @Test public void typedAnswersOnlyCreditTheExactFormAndKeepLettersNeutral() {
+        var journal = room.study();
+        var card = save("en","café","1",90,3);
+        var session = journal.startSession("en",100);
+        var written = answer(session,101,"  CAFE\u0301  ");
+        var kind = MasteryState.Kind.WRITTEN_TRANSLATION;
+        assertTrue(journal.recordExercise(written,card,kind,RU_TO_FOREIGN,"кафе","café",dictionary).correct());
+        assertFalse(journal.recordExercise(written,card,kind,RU_TO_FOREIGN,"кафе","café",dictionary).recorded());
+        assertEquals(2,journal.mastery(card.savedId()).score());
+        var neutral = MasteryState.Direction.NEUTRAL;
+        var letters = MasteryState.Kind.MISSING_LETTERS;
+        assertFalse(journal.recordExercise(answer(session,102,"cafe"),card,letters,neutral,"caf_","café",dictionary).correct());
+        assertTrue(journal.recordExercise(answer(session,103,"CAFÉ"),card,letters,neutral,"caf_","café",dictionary).correct());
+        assertEquals(2,journal.mastery(card.savedId()).score());
+        assertTrue(room.closeStudy(session,COMPLETED,104));
+        assertEquals(1,room.library().reviewCount());
+        assertEquals(1,room.library().quizExercise(card.cardId()).intervalDays);
+    }
+
     private StudyJournal.CardSnapshot save(String language,String lemma,String sense,long due,int days) {
         var item = new PersonalDatabase.Saved();
         item.entryId = language + "-" + lemma;

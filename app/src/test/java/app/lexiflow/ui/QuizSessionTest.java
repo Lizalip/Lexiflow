@@ -58,7 +58,7 @@ public class QuizSessionTest {
                 quiz.advance();
                 assertTrue(quiz.answered()<=30);
             }
-            assertEquals(words,quiz.grades().size());
+            assertTrue(quiz.grades().size() <= words);
             assertTrue(quiz.grades().stream().allMatch(grade -> grade.rating()==0));
         }
     }

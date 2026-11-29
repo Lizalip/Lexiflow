@@ -9,7 +9,7 @@ public record MasteryState(int score, boolean auto, boolean manual, boolean warn
         CHOICE, WRITTEN_TRANSLATION, MISSING_LETTERS, CONTEXT_CHOICE, CONTEXT_INPUT
     }
 
-    public enum Direction { FOREIGN_TO_RU, RU_TO_FOREIGN }
+    public enum Direction { FOREIGN_TO_RU, RU_TO_FOREIGN, NEUTRAL }
 
     public MasteryState {
         if (score < 0 || score > THRESHOLD || auto != (score == THRESHOLD)

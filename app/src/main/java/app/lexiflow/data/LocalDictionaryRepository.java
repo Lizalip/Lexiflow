@@ -907,7 +907,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
         boolean bilingual = manifest.schema()==3;
         String sql = "SELECT DISTINCT t.wording FROM entry e JOIN sense s ON s.entry_id=e.id "
                 +"JOIN translation t ON t.sense_id=s.id WHERE e.search_key=?"
-                +(bilingual ? " AND e.language=?" : "")+" LIMIT 128";
+                +(bilingual ? " AND e.language=?" : "");
         var result = new ArrayList<String>();
         try (Cursor rows = database.rawQuery(sql,bilingual ? new String[]{key,language} : new String[]{key})) {
             while (rows.moveToNext()) result.add(rows.getString(0));
@@ -939,6 +939,16 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
             }
         }
         return result;
+    }
+
+    public synchronized boolean uniqueEnglishMask(String mask, String spelling) {
+        if (database == null) return false;
+        String language = manifest.schema() == 3 ? "language='en' AND " : "";
+        try (Cursor rows = database.rawQuery("SELECT DISTINCT search_key FROM entry WHERE " + language
+                + "search_key GLOB ? LIMIT 2", new String[]{SearchNormalization.normalize(mask).replace('_','?')})) {
+            return rows.moveToFirst() && rows.getString(0).equals(SearchNormalization.normalize(spelling))
+                    && !rows.moveToNext();
+        }
     }
 
     private List<Metadata> metadata(String id,boolean sense) {

@@ -91,7 +91,7 @@ android {
             }
         }
         tasks.configureEach {
-            if (name == "mergeDebugAssets") dependsOn(stageResearch)
+            if (name == "mergeDebugAssets" || (name.contains("Debug", ignoreCase = true) && name.contains("Lint", ignoreCase = true))) dependsOn(stageResearch)
         }
     } else {
         debug.assets.srcDir(rootProject.file("research/data/processed/android-debug-assets"))

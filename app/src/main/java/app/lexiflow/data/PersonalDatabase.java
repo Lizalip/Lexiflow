@@ -125,6 +125,7 @@ public abstract class PersonalDatabase extends RoomDatabase {
         @NonNull public String spelling = "";
         @NonNull public String answer = "";
         public boolean sourceAnswer;
+        public boolean studied;
     }
 
     public static class LearningCounts {
@@ -258,7 +259,8 @@ public abstract class PersonalDatabase extends RoomDatabase {
         public abstract List<Long> learningQueue(long now,int mode,long collection,int limit);
 
         private static final String EXERCISE = "SELECT c.id,s.id AS savedId,c.reverse,c.due,c.intervalDays,s.entryId,s.senseId,s.spelling,"
-                + "CASE WHEN s.custom='' THEN s.answer ELSE s.custom END AS answer, s.custom='' AS sourceAnswer "
+                + "CASE WHEN s.custom='' THEN s.answer ELSE s.custom END AS answer, s.custom='' AS sourceAnswer,"
+                + LEARNED + " AS studied "
                 + "FROM cards c JOIN saved s ON s.id=c.savedId ";
         @Query(EXERCISE+"WHERE c.id=:id AND c.due<=:now")
         public abstract Exercise learningExercise(long id,long now);
@@ -295,9 +297,7 @@ public abstract class PersonalDatabase extends RoomDatabase {
                 +"ORDER BY c.due,c.id LIMIT :limit")
         abstract List<Exercise> quizExercises(int mode,long collection,int limit,String targetLang);
 
-        @Query("SELECT c.id,s.id AS savedId,c.reverse,c.due,c.intervalDays,s.entryId,s.senseId,s.spelling, CASE WHEN s.custom='' THEN s.answer ELSE s.custom END AS answer, "
-                + "s.custom='' AS sourceAnswer "
-                + "FROM cards c JOIN saved s ON s.id=c.savedId WHERE c.due<=:now AND "+RECOMMENDED_EN
+        @Query(EXERCISE+"WHERE c.due<=:now AND "+RECOMMENDED_EN
                 + " ORDER BY c.due,c.id LIMIT 1")
         public abstract Exercise next(long now);
         @Query("SELECT count(*) FROM cards WHERE savedId IS NOT NULL") public abstract int cardCount();

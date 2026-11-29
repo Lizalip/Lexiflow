@@ -22,11 +22,19 @@
         </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+            <TextView android:id="@+id/summary_correct" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center" android:textAppearance="@style/PageHeading" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/secondary_text" android:gravity="center"
+                android:text="@string/quiz_correct_tasks" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
             <TextView android:id="@+id/summary_words" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:gravity="center" android:textAppearance="@style/PageHeading" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textColor="@color/secondary_text" android:gravity="center"
-                android:text="@string/quiz_unique_words" />
+                android:text="@string/quiz_newly_known" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

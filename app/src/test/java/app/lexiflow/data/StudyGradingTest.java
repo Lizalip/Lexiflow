@@ -27,6 +27,13 @@ public class StudyGradingTest {
         assertEquals(1,grades.get(0).rating());
     }
 
+    @Test public void aNeutralExerciseDoesNotCountAsTheOtherTranslationDirection() {
+        var grades = StudyJournal.grades(Arrays.asList(
+                answer(7,11,FOREIGN_TO_RU,true), answer(7,11,MasteryState.Direction.NEUTRAL,true)
+        ));
+        assertEquals(1,grades.get(0).rating());
+    }
+
     private static StudyJournal.ScheduledAnswer answer(long saved,long card,MasteryState.Direction direction,
                                                         boolean correct) {
         var row = new StudyJournal.ScheduledAnswer();

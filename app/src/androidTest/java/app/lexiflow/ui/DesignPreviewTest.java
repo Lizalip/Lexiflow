@@ -102,6 +102,7 @@ public class DesignPreviewTest {
             onView(withId(R.id.review)).perform(click());
             await(scenario,state -> state.screen() == Screen.REVIEW && state.learning().unstudied > 0,"preview learning");
             onView(withText(startsWith("Учить новые слова"))).perform(scrollTo(),click());
+            RealResearchFlowTest.beginPrepared(scenario);
             var quiz = RealResearchFlowTest.awaitQuiz(scenario,value -> value.question()!=null);
             capture(scenario,"06-review-front");
             RealResearchFlowTest.chooseQuizOption(scenario,quiz.question().correct());

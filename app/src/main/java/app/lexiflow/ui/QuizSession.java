@@ -1,6 +1,8 @@
 package app.lexiflow.ui;
 
 import app.lexiflow.data.PersonalDatabase.Library.QuizGrade;
+import app.lexiflow.data.MasteryState.Direction;
+import app.lexiflow.data.MasteryState.Kind;
 import app.lexiflow.data.ReviewScheduler;
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -10,28 +12,50 @@ import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 
-/** A bounded local multiple-choice session saved with the ViewModel. */
+/** The current view of a local study session. Answers are journaled before advancing. */
 final class QuizSession implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    record Word(long card,long saved,long due,int days,String spelling,String language,boolean sourceAnswer) implements Serializable {
+    record Word(long card,long saved,long due,int days,String spelling,String language,boolean sourceAnswer,
+                String entryId,String senseId,boolean reviewedBefore) implements Serializable {
         Word(long card,long saved,long due,int days,String spelling,String language) {
-            this(card,saved,due,days,spelling,language,true);
+            this(card,saved,due,days,spelling,language,true,"","",false);
         }
     }
-    record Question(Word word,boolean reverse,String prompt,String correct,List<String> options,boolean retry,UUID id)
+    record Question(Word word,boolean reverse,String prompt,String correct,List<String> options,boolean retry,UUID id,
+                    Kind kind,String cue,String source)
             implements Serializable {
-        Question(Word word,boolean reverse,String prompt,String correct,List<String> options,boolean retry) {
-            this(word,reverse,prompt,correct,options,retry,UUID.randomUUID());
+        Question {
+            // Older saved Activity state contains choice questions only.
+            if (kind == null) kind = Kind.CHOICE;
+            if (id == null) id = UUID.randomUUID();
+            if (cue == null) cue = "";
+            if (source == null) source = "";
+            options = Collections.unmodifiableList(new ArrayList<>(options));
         }
+
+        Question(Word word,boolean reverse,String prompt,String correct,List<String> options,boolean retry) {
+            this(word,reverse,prompt,correct,options,retry,null,Kind.CHOICE,"","");
+        }
+
+        Direction direction() {
+            if (kind == Kind.WRITTEN_TRANSLATION) return Direction.RU_TO_FOREIGN;
+            if (kind != Kind.CHOICE) return Direction.NEUTRAL;
+            return "en".equals(word.language()) != reverse ? Direction.FOREIGN_TO_RU : Direction.RU_TO_FOREIGN;
+        }
+
+        String snapshotPrompt() {
+            return String.join("\n",prompt,cue,source,String.join("\n",options));
+        }
+
         Question repeated(Random random) {
             var shuffled = new ArrayList<>(options);
             Collections.shuffle(shuffled,random);
             if (shuffled.equals(options)) Collections.rotate(shuffled,1);
-            return new Question(word,reverse,prompt,correct,shuffled,true);
+            return new Question(word,reverse,prompt,correct,shuffled,true,null,kind,cue,source);
         }
     }
-    private record Attempt(Word word,boolean reverse,boolean correct) implements Serializable {}
+    private record Attempt(Word word,boolean reverse,boolean correct,boolean neutral,boolean newlyKnown) implements Serializable {}
 
     private final int limit;
     private final ArrayList<Question> queue;
@@ -39,6 +63,7 @@ final class QuizSession implements Serializable {
     private UUID studyId;
     private int position;
     private int selected = -1;
+    private String typedAnswer;
     private boolean saved;
     private Long nextDue;
 
@@ -51,6 +76,8 @@ final class QuizSession implements Serializable {
     int position() { return position; }
     int total() { return queue.size(); }
     int selected() { return selected; }
+    boolean hasAnswer() { return selected >= 0 || typedAnswer != null; }
+    boolean lastCorrect() { return !attempts.isEmpty() && attempts.get(attempts.size()-1).correct(); }
     boolean finished() { return question() == null; }
     boolean saved() { return saved; }
     void markSaved(Long nextDue) { saved = true; this.nextDue = nextDue; }
@@ -59,17 +86,25 @@ final class QuizSession implements Serializable {
     void attachStudy(UUID id) { studyId = id; }
 
     void excludeUnanswered(long savedId) {
-        int firstUnanswered = position + (selected < 0 ? 0 : 1);
+        int firstUnanswered = position + (hasAnswer() ? 1 : 0);
         queue.subList(firstUnanswered,queue.size()).removeIf(question -> question.word().saved() == savedId);
     }
 
     boolean answer(int index,Random random) {
         var question = question();
-        if (question == null || selected >= 0 || index < 0 || index >= question.options().size()) return false;
+        if (question == null || index < 0 || index >= question.options().size()) return false;
+        String text = question.options().get(index);
+        return applyAnswer(index,text,question.correct().equals(text),false,random);
+    }
+
+    boolean applyAnswer(int index,String text,boolean correct,boolean newlyKnown,Random random) {
+        var question = question();
+        if (question == null || hasAnswer()) return false;
         selected = index;
-        boolean correct = question.correct().equals(question.options().get(index));
-        attempts.add(new Attempt(question.word(),question.reverse(),correct));
-        if (!correct && !question.retry() && queue.size() < limit) {
+        if (index < 0) typedAnswer = text;
+        attempts.add(new Attempt(question.word(),question.reverse(),correct,question.direction() == Direction.NEUTRAL,newlyKnown));
+        if (!correct && !question.retry() && position + 1 < limit) {
+            if (queue.size() == limit) queue.remove(queue.size()-1);
             int retry = Math.min(position+3,queue.size());
             if (position+1 < queue.size() && retry < queue.size()
                     && queue.get(retry).word().saved() == question.word().saved()) retry++;
@@ -79,14 +114,18 @@ final class QuizSession implements Serializable {
     }
 
     boolean advance() {
-        if (selected < 0 || finished()) return false;
+        if (!hasAnswer() || finished()) return false;
         position++;
         selected = -1;
+        typedAnswer = null;
         return true;
     }
 
     int answered() { return attempts.size(); }
     int correct() { return (int)attempts.stream().filter(Attempt::correct).count(); }
+    int newlyKnown() { return (int)attempts.stream().filter(Attempt::newlyKnown).count(); }
+    int wordsToReview() { return (int)queue.stream().map(Question::word).filter(Word::reviewedBefore).map(Word::saved).distinct().count(); }
+    int newWords() { return (int)queue.stream().map(Question::word).filter(word -> !word.reviewedBefore()).map(Word::saved).distinct().count(); }
     int uniqueWords() {
         return (int)attempts.stream().map(row -> row.word().language()+"/"+row.word().spelling()).distinct().count();
     }
@@ -104,7 +143,7 @@ final class QuizSession implements Serializable {
             int directions = 0;
             int correct = 0;
             for (var attempt : row.getValue()) {
-                directions |= attempt.reverse() ? 2 : 1;
+                if (!attempt.neutral()) directions |= attempt.reverse() ? 2 : 1;
                 if (attempt.correct()) correct++;
             }
             int count = row.getValue().size();

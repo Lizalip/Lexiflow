@@ -169,6 +169,11 @@ public abstract class StudyJournal {
             + "AND (:targetLang IS NULL OR sc.targetLang=:targetLang))")
     public abstract int knownLemmaCount(String targetLang);
 
+    @Query("SELECT EXISTS (SELECT 1 FROM saved_scope subject JOIN saved_scope known "
+            + "ON known.targetLang=subject.targetLang AND known.foreignLemma=subject.foreignLemma "
+            + "JOIN mastery m ON m.savedId=known.savedId WHERE subject.savedId=:savedId AND (m.auto=1 OR m.manual=1))")
+    public abstract boolean lemmaKnown(long savedId);
+
     @Query("SELECT a.localDay,count(*) AS answers FROM study_attempts a JOIN study_sessions s ON s.id=a.sessionId "
             + "WHERE a.localDay>=:firstDay AND a.localDay<=:lastDay "
             + "AND (:targetLang IS NULL OR s.targetLang=:targetLang) GROUP BY a.localDay ORDER BY a.localDay")
@@ -249,7 +254,11 @@ public abstract class StudyJournal {
             int directions = 0;
             int correct = 0;
             for (var answer : group) {
-                directions |= Direction.RU_TO_FOREIGN.name().equals(answer.direction) ? 2 : 1;
+                directions |= switch (Direction.valueOf(answer.direction)) {
+                    case FOREIGN_TO_RU -> 1;
+                    case RU_TO_FOREIGN -> 2;
+                    case NEUTRAL -> 0;
+                };
                 if (answer.correct) correct++;
             }
             int count = group.size();
@@ -265,7 +274,7 @@ public abstract class StudyJournal {
     UUID prepareQuestion(UUID sessionId, long savedId, LocalDictionaryRepository dictionary,
                          Kind kind, Direction direction, String prompt, String expected) {
         MasteryState.validateExercise(kind, direction);
-        String answerKey = answerKey(expected, direction);
+        String answerKey = normalizedAnswer(expected, direction);
         if (SearchNormalization.normalize(prompt).isEmpty() || answerKey.isEmpty()) {
             throw new IllegalArgumentException("Empty question");
         }
@@ -294,10 +303,26 @@ public abstract class StudyJournal {
         return id;
     }
 
-    /** Persists the existing multiple-choice question and the selected option together. */
-    @Transaction
+    /** Compatibility entry point for Stage 2 multiple-choice callers. */
     public Result recordChoice(Answer answer, CardSnapshot card, Direction direction, String prompt,
                                String expected, LocalDictionaryRepository dictionary) {
+        return recordExercise(answer, card, Kind.CHOICE, direction, prompt, expected, dictionary);
+    }
+
+    /** Persists the generated exercise snapshot with the answer in the same transaction. */
+    @Transaction
+    public Result recordExercise(Answer answer, CardSnapshot card, Kind kind, Direction direction,
+                                 String prompt, String expected, LocalDictionaryRepository dictionary) {
+        MasteryState.validateExercise(kind, direction);
+        boolean choice = kind == Kind.CHOICE || kind == Kind.CONTEXT_CHOICE;
+        boolean translation = kind == Kind.CHOICE || kind == Kind.WRITTEN_TRANSLATION;
+        if (translation ? direction == Direction.NEUTRAL : direction != Direction.NEUTRAL) {
+            throw new IllegalArgumentException("Exercise direction does not match its kind");
+        }
+        String key = normalizedAnswer(expected, direction);
+        SearchNormalization.validateScalars(prompt);
+        if (prompt.trim().isEmpty() || key.isEmpty()) throw new IllegalArgumentException("Empty exercise");
+        if (choice) key = expected;
         String sessionId = answer.sessionId().toString();
         String questionId = answer.questionId().toString();
         Question stored = question(sessionId, questionId);
@@ -308,12 +333,11 @@ public abstract class StudyJournal {
             if (session == null || session.closedAt != null || item == null || scope == null
                     || !session.targetLang.equals(scope.targetLang) || !cardBelongsToSaved(card.cardId(), card.savedId())
                     || card.intervalDays() < 0 || card.intervalDays() > 365) {
-                throw new IllegalArgumentException("Choice does not match an active card");
+                throw new IllegalArgumentException("Exercise does not match an active card");
             }
-            MasteryState.validateExercise(Kind.CHOICE, direction);
-            SearchNormalization.validateScalars(prompt);
-            SearchNormalization.validateScalars(expected);
-            if (prompt.trim().isEmpty() || expected.trim().isEmpty()) throw new IllegalArgumentException("Empty question");
+            if (kind != Kind.CHOICE && (item.senseId.isEmpty() || scope.foreignLemma == null || !card.sourceAnswer())) {
+                throw new IllegalArgumentException("Exercise needs a resolved dictionary sense");
+            }
             var row = new Question();
             row.sessionId = sessionId;
             row.questionId = questionId;
@@ -322,20 +346,21 @@ public abstract class StudyJournal {
             row.senseId = item.senseId;
             row.targetLang = scope.targetLang;
             row.foreignLemma = scope.foreignLemma == null ? "" : scope.foreignLemma;
-            row.kind = Kind.CHOICE.name();
+            row.kind = kind.name();
             row.direction = direction.name();
             row.prompt = prompt;
-            row.answerKey = expected;
-            row.exactChoice = true;
+            row.answerKey = key;
+            row.exactChoice = choice;
             row.tracksMastery = !item.senseId.isEmpty() && scope.foreignLemma != null && card.sourceAnswer();
             row.cardId = card.cardId();
             row.expectedDue = card.expectedDue();
             row.intervalDays = card.intervalDays();
             insertQuestion(row);
-        } else if (!stored.exactChoice || stored.cardId != card.cardId() || stored.expectedDue != card.expectedDue()
+        } else if (stored.exactChoice != choice || stored.cardId == null
+                || stored.cardId != card.cardId() || stored.expectedDue != card.expectedDue()
                 || stored.intervalDays != card.intervalDays() || (stored.savedId != null && stored.savedId != card.savedId())
-                || !stored.direction.equals(direction.name())
-                || !stored.prompt.equals(prompt) || !stored.answerKey.equals(expected)) {
+                || !stored.kind.equals(kind.name()) || !stored.direction.equals(direction.name())
+                || !stored.prompt.equals(prompt) || !stored.answerKey.equals(key)) {
             throw new IllegalArgumentException("Question snapshot conflict");
         }
         return recordAnswer(answer);
@@ -367,7 +392,7 @@ public abstract class StudyJournal {
         Direction direction = Direction.valueOf(question.direction);
         Kind kind = Kind.valueOf(question.kind);
         SearchNormalization.validateScalars(answer.text());
-        boolean correct = question.answerKey.equals(question.exactChoice ? answer.text() : answerKey(answer.text(), direction));
+        boolean correct = question.answerKey.equals(question.exactChoice ? answer.text() : normalizedAnswer(answer.text(), direction));
 
         var row = new Attempt();
         row.id = id;
@@ -411,7 +436,7 @@ public abstract class StudyJournal {
         }
     }
 
-    private static String answerKey(String text, Direction direction) {
+    public static String normalizedAnswer(String text, Direction direction) {
         SearchNormalization.validateScalars(text);
         if (direction == Direction.FOREIGN_TO_RU) {
             text = Normalizer.normalize(text, Normalizer.Form.NFD).replace("\u0301", "");

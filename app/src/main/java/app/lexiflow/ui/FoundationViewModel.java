@@ -8,7 +8,6 @@ import androidx.lifecycle.SavedStateHandle;
 import androidx.lifecycle.ViewModel;
 import app.lexiflow.data.DictionaryRepository;
 import app.lexiflow.data.LocalDictionaryRepository;
-import app.lexiflow.data.MasteryState.Direction;
 import app.lexiflow.data.PersonalDatabase;
 import app.lexiflow.data.StudyJournal;
 import app.lexiflow.R;
@@ -21,6 +20,7 @@ import java.time.ZoneId;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.BiFunction;
 
 public final class FoundationViewModel extends ViewModel {
     private final SavedStateHandle state;
@@ -60,6 +60,16 @@ public final class FoundationViewModel extends ViewModel {
     private boolean grading;
     private boolean preparingStudy;
     private boolean recordingAnswer;
+    private boolean markingStudyKnown;
+    private boolean studyDemo;
+    private boolean startingStudy;
+    private int preparationGeneration;
+    private Screen preparationOrigin;
+    private QuizSession preparedQuiz;
+    private BiFunction<PersonalDatabase.Library,Long,List<PersonalDatabase.Exercise>> preparationLookup;
+    private DictionaryView answerArticle;
+    private String answerDraft = "";
+    private record PersistedAnswer(StudyJournal.Result result, boolean newlyKnown) {}
 
     public FoundationViewModel(SavedStateHandle state) {
         this.state = state;
@@ -81,7 +91,7 @@ public final class FoundationViewModel extends ViewModel {
         }));
         personal = PersonalDatabase.open(context);
         preferences = context.getApplicationContext().getSharedPreferences("lexiflow-learning",Context.MODE_PRIVATE);
-        if (!state.contains("quizLimit")) state.set("quizLimit",preferences.getInt("quizLimit",20));
+        studyDemo = LocalDictionaryRepository.isResearchProfile(context);
         main = new Handler(Looper.getMainLooper());
         worker = Executors.newSingleThreadExecutor();
         var restored = quiz();
@@ -89,6 +99,7 @@ public final class FoundationViewModel extends ViewModel {
             state.remove("quiz");
             if (screen() == Screen.STUDY) state.set("screen", Screen.REVIEW.name());
         }
+        if (screen() == Screen.STUDY_PREP) state.set("screen", Screen.REVIEW.name());
         worker.execute(() -> {
             try {
                 personal.recoverStudySessions(System.currentTimeMillis());
@@ -112,6 +123,7 @@ public final class FoundationViewModel extends ViewModel {
             finishQuiz();
             return;
         }
+        if (screen == Screen.STUDY_PREP) return;
         if (screen != Screen.SEARCH && screen != Screen.ENTRY && screen != Screen.SETTINGS) {
             refreshPersonal();
             return;
@@ -297,53 +309,121 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     void startStudy(int mode,long collection) {
-        prepareQuiz((library,now) -> library.quizQueue(now,mode,collection,40));
+        prepareQuiz((library,now) -> {
+            var queue = library.quizQueue(now,mode,collection,40);
+            if (mode != STUDY_NEW || collection != 0) return queue;
+            var newWords = new java.util.ArrayList<PersonalDatabase.Exercise>();
+            for (var card : queue) if (!personal.study().mastery(card.savedId).auto()) newWords.add(card);
+            return newWords;
+        });
     }
 
-    private void prepareQuiz(java.util.function.BiFunction<PersonalDatabase.Library,Long,List<PersonalDatabase.Exercise>> lookup) {
-        if (worker == null || preparingStudy || grading) return;
+    private void prepareQuiz(BiFunction<PersonalDatabase.Library,Long,List<PersonalDatabase.Exercise>> lookup) {
+        if (worker == null || screen() == Screen.STUDY_PREP || startingStudy || grading) return;
         if (canResumeStudy() || (quiz()!=null && !quiz().saved())) { navigateStudy(Screen.STUDY); return; }
-        Screen origin = screen();
-        int originRequest = request;
-        long originCollection = collection();
-        int limit = studyLimit();
+        preparationOrigin = screen();
+        preparationLookup = lookup;
+        loadPreparation();
+        navigateStudy(Screen.STUDY_PREP);
+    }
+
+    private void loadPreparation() {
+        var lookup = preparationLookup;
+        var settings = studySettings();
+        int generation = ++preparationGeneration;
+        preparedQuiz = null;
         preparingStudy = true;
         worker.execute(() -> {
             try {
-                var library = personal.library();
                 dictionary.load();
-                long startedAt = System.currentTimeMillis();
-                var quiz = QuizFactory.create(dictionary,lookup.apply(library,startedAt),library.savedPage(40,0),
-                        limit,new java.util.Random());
-                if (!quiz.finished()) quiz.attachStudy(personal.study().startSession("en",startedAt));
+                var eligible = lookup.apply(personal.library(),System.currentTimeMillis());
+                // The accepted package has no reviewed R05 cues or marked context spans.
+                var draft = QuizFactory.create(dictionary,eligible,settings,Collections.emptyMap(),new java.util.Random());
                 main.post(() -> {
+                    if (disposed || generation != preparationGeneration) return;
                     preparingStudy = false;
+                    preparedQuiz = draft;
+                    quizUpdated.setValue(true);
+                });
+            } catch (RuntimeException failure) {
+                android.util.Log.w("LexiFlowStudy","Could not prepare study",failure);
+                main.post(() -> {
+                    if (disposed || generation != preparationGeneration) return;
+                    preparingStudy = false;
+                    personalError.setValue(true);
+                    quizUpdated.setValue(true);
+                });
+            }
+        });
+    }
+
+    QuizSession preparedQuiz() { return preparedQuiz; }
+    boolean preparingStudy() { return preparingStudy || startingStudy; }
+    boolean studyDemo() { return studyDemo; }
+
+    StudySettings studySettings() {
+        if (!studyDemo || !preferences.getBoolean("quizDemoPremium",false)) return StudySettings.FREE;
+        return new StudySettings(true,preferences.getInt("quizLimit",20),preferences.getInt("quizCategories",StudySettings.ALL));
+    }
+
+    void setStudySettings(StudySettings settings) {
+        if (!studyDemo || screen() != Screen.STUDY_PREP || startingStudy) return;
+        var editor = preferences.edit().putBoolean("quizDemoPremium",settings.premium());
+        if (settings.premium()) editor.putInt("quizLimit",settings.limit()).putInt("quizCategories",settings.categories());
+        editor.apply();
+        loadPreparation();
+        quizUpdated.setValue(true);
+    }
+
+    void enableStudyPremium() {
+        if (!studyDemo) return;
+        setStudySettings(new StudySettings(true,preferences.getInt("quizLimit",20),
+                preferences.getInt("quizCategories",StudySettings.ALL)));
+    }
+
+    void startPreparedStudy() {
+        var draft = preparedQuiz;
+        if (screen() != Screen.STUDY_PREP || draft == null || draft.finished() || preparingStudy()) return;
+        startingStudy = true;
+        worker.execute(() -> {
+            long startedAt = System.currentTimeMillis();
+            try {
+                draft.attachStudy(personal.study().startSession("en",startedAt));
+                main.post(() -> {
+                    startingStudy = false;
                     if (disposed) return;
-                    if (origin != screen() || request != originRequest || originCollection != collection()) {
-                        if (quiz.studyId() != null) worker.execute(() -> {
-                            try {
-                                personal.closeStudy(quiz.studyId(),StudyJournal.CloseReason.INTERRUPTED,System.currentTimeMillis());
-                            } catch (RuntimeException failure) {
-                                notifyResult(R.string.personal_error);
-                            }
-                        });
+                    if (screen() != Screen.STUDY_PREP || draft != preparedQuiz) {
+                        worker.execute(() -> closeAbandonedDraft(draft));
                         return;
                     }
-                    if (quiz.finished()) {
-                        notice.setValue(R.string.quiz_none_available);
-                        return;
-                    }
-                    state.set("quizStartedAt",startedAt);
-                    state.set("quiz",quiz);
+                    state.set("quiz",draft);
+                    answerArticle = null;
+                    answerDraft = "";
+                    discardPreparation();
                     navigateStudy(Screen.STUDY);
                 });
             } catch (RuntimeException failure) {
                 main.post(() -> {
-                    preparingStudy = false;
-                    if (!disposed) personalError.setValue(true);
+                    startingStudy = false;
+                    if (!disposed) { personalError.setValue(true); quizUpdated.setValue(true); }
                 });
             }
         });
+    }
+
+    private void closeAbandonedDraft(QuizSession draft) {
+        try {
+            personal.closeStudy(draft.studyId(),StudyJournal.CloseReason.INTERRUPTED,System.currentTimeMillis());
+        } catch (RuntimeException failure) {
+            android.util.Log.w("LexiFlowStudy","Could not close abandoned study",failure);
+        }
+    }
+
+    private void discardPreparation() {
+        ++preparationGeneration;
+        preparingStudy = false;
+        preparedQuiz = null;
+        preparationLookup = null;
     }
 
     private void navigateStudy(Screen target) {
@@ -355,53 +435,128 @@ public final class FoundationViewModel extends ViewModel {
     boolean canResumeStudy() { var quiz = quiz(); return quiz != null && !quiz.finished(); }
     boolean grading() { return grading; }
     boolean recordingAnswer() { return recordingAnswer; }
-    int studyLimit() { Integer value = state.get("quizLimit"); return value == null ? 20 : value; }
-    void setStudyLimit(int value) {
-        if (value != 10 && value != 20 && value != 30) throw new IllegalArgumentException("invalid quiz limit");
-        state.set("quizLimit",value);
-        if (preferences!=null) preferences.edit().putInt("quizLimit",value).apply();
-        refreshPersonal();
-    }
-
+    boolean markingStudyKnown() { return markingStudyKnown; }
     void answerQuiz(int choice) {
         var quiz = quiz();
-        if (quiz == null || recordingAnswer || grading || quiz.selected() >= 0) return;
-        var question = quiz.question();
+        var question = quiz == null ? null : quiz.question();
         if (question == null || choice < 0 || choice >= question.options().size()) return;
+        submitAnswer(quiz,question,choice,question.options().get(choice));
+    }
+
+    String answerDraft() { return answerDraft; }
+    void setAnswerDraft(String text) { answerDraft = text; }
+
+    void submitTypedAnswer() {
+        var quiz = quiz();
+        var question = quiz == null ? null : quiz.question();
+        if (question == null || !question.options().isEmpty() || answerDraft.trim().isEmpty()) return;
+        submitAnswer(quiz,question,-1,answerDraft);
+    }
+
+    private void submitAnswer(QuizSession quiz,QuizSession.Question question,int choice,String text) {
+        if (recordingAnswer || grading || quiz.hasAnswer()) return;
         if (quiz.studyId() == null) {
             if (quiz.answer(choice,new java.util.Random())) state.set("quiz",quiz);
             return;
         }
         long now = System.currentTimeMillis();
         var day = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate();
-        var answer = new StudyJournal.Answer(question.id(),quiz.studyId(),question.id(),question.options().get(choice),now,day);
+        var answer = new StudyJournal.Answer(question.id(),quiz.studyId(),question.id(),text,now,day);
         var word = question.word();
         var card = new StudyJournal.CardSnapshot(word.card(),word.saved(),word.due(),word.days(),word.sourceAnswer());
-        var direction = "en".equals(word.language()) != question.reverse() ? Direction.FOREIGN_TO_RU : Direction.RU_TO_FOREIGN;
         recordingAnswer = true;
         worker.execute(() -> {
-            boolean recorded;
             try {
-                personal.study().recordChoice(answer,card,direction,question.prompt(),question.correct(),dictionary);
-                recorded = true;
+                var persisted = personal.runInTransaction(() -> {
+                    var journal = personal.study();
+                    journal.resolveScope(word.saved(),dictionary);
+                    boolean known = journal.lemmaKnown(word.saved());
+                    var result = journal.recordExercise(answer,card,question.kind(),question.direction(),
+                            question.snapshotPrompt(),question.correct(),dictionary);
+                    return new PersistedAnswer(result,result.recorded() && !known && journal.lemmaKnown(word.saved()));
+                });
+                var article = loadAnswerArticle(word);
+                main.post(() -> {
+                    recordingAnswer = false;
+                    if (disposed || quiz != quiz() || question != quiz.question()) return;
+                    answerArticle = article;
+                    if (quiz.applyAnswer(choice,text,persisted.result().correct(),persisted.newlyKnown(),new java.util.Random())) {
+                        state.set("quiz",quiz);
+                    }
+                    quizUpdated.setValue(true);
+                });
             } catch (RuntimeException failure) {
-                recorded = false;
+                android.util.Log.w("LexiFlowStudy","Could not record answer",failure);
+                main.post(() -> {
+                    recordingAnswer = false;
+                    if (disposed || quiz != quiz()) return;
+                    notice.setValue(R.string.personal_error);
+                    quizUpdated.setValue(true);
+                });
             }
-            boolean persisted = recorded;
-            main.post(() -> {
-                recordingAnswer = false;
-                if (disposed || quiz != quiz()) return;
-                if (persisted && quiz.answer(choice,new java.util.Random())) state.set("quiz",quiz);
-                if (!persisted) notice.setValue(R.string.personal_error);
-                quizUpdated.setValue(true);
-            });
+        });
+    }
+
+    private DictionaryView loadAnswerArticle(QuizSession.Word word) {
+        try {
+            var entry = dictionary.entry(word.entryId());
+            return entry == null ? null : new DictionaryView(dictionary.status(),dictionary.isSynthetic(),
+                    Collections.emptyList(),entry,dictionary.corpusVersion(),true,personal.study().mastery(word.saved()).manual());
+        } catch (RuntimeException failure) {
+            android.util.Log.w("LexiFlowStudy","Could not load answer article",failure);
+            return null;
+        }
+    }
+
+    DictionaryView answerArticle() { return answerArticle; }
+
+    void toggleStudyKnown(DictionaryView article,DictionaryRepository.Sense sense) {
+        var quiz = quiz();
+        if (screen() != Screen.STUDY || quiz == null || !quiz.hasAnswer()
+                || article != answerArticle || sense == null || markingStudyKnown) return;
+        var question = quiz.question();
+        markingStudyKnown = true;
+        quizUpdated.setValue(true);
+        worker.execute(() -> {
+            try {
+                boolean marked = !article.manualKnown();
+                personal.setManualKnown(savedItem(article.entry(),sense),dictionary,"en",marked,System.currentTimeMillis());
+                long markedId = personal.library().savedId(article.entry().id(),sense.id());
+                main.post(() -> {
+                    markingStudyKnown = false;
+                    if (disposed || quiz != quiz()) return;
+                    if (marked) {
+                        excludeUnanswered(markedId);
+                        if (markedId != question.word().saved()) excludeUnanswered(question.word().saved());
+                    }
+                    if (answerArticle != article) {
+                        quizUpdated.setValue(true);
+                        return;
+                    }
+                    answerArticle = new DictionaryView(article.status(),article.synthetic(),article.hits(),
+                            article.entry(),article.corpusVersion(),true,marked);
+                    quizUpdated.setValue(true);
+                });
+            } catch (RuntimeException failure) {
+                main.post(() -> {
+                    markingStudyKnown = false;
+                    if (!disposed) {
+                        notice.setValue(R.string.personal_error);
+                        quizUpdated.setValue(true);
+                    }
+                });
+            }
         });
     }
 
     void advanceQuiz() {
         var quiz = quiz();
-        if (quiz == null) return;
-        if (quiz.advance()) state.set("quiz",quiz);
+        if (quiz == null || markingStudyKnown) return;
+        if (quiz.advance()) {
+            answerArticle = null;
+            answerDraft = "";
+            state.set("quiz",quiz);
+        }
         finishQuiz();
     }
 
@@ -631,6 +786,7 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     void open(Screen next) {
+        if (screen() == Screen.STUDY_PREP && next != Screen.STUDY_PREP) discardPreparation();
         if (next == Screen.SETTINGS && screen() != Screen.SETTINGS) {
             state.set("settingsOrigin", screen().name());
         }
@@ -640,6 +796,10 @@ public final class FoundationViewModel extends ViewModel {
 
     void back() {
         Screen current = screen();
+        if (current == Screen.STUDY_PREP) {
+            open(preparationOrigin == null ? Screen.REVIEW : preparationOrigin);
+            return;
+        }
         if (current == Screen.COLLECTIONS && collection() != 0) {
             selectCollection(0);
             return;

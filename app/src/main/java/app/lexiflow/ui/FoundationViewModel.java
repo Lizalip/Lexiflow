@@ -6,7 +6,6 @@ import android.os.Looper;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.SavedStateHandle;
 import androidx.lifecycle.ViewModel;
-import androidx.room.Room;
 import app.lexiflow.data.DictionaryRepository;
 import app.lexiflow.data.LocalDictionaryRepository;
 import app.lexiflow.data.PersonalDatabase;
@@ -77,7 +76,7 @@ public final class FoundationViewModel extends ViewModel {
                 activation.setValue(stage);
             }
         }));
-        personal = Room.databaseBuilder(context.getApplicationContext(),PersonalDatabase.class,"lexiflow-personal.sqlite").build();
+        personal = PersonalDatabase.open(context);
         preferences = context.getApplicationContext().getSharedPreferences("lexiflow-learning",Context.MODE_PRIVATE);
         if (!state.contains("quizLimit")) state.set("quizLimit",preferences.getInt("quizLimit",20));
         main = new Handler(Looper.getMainLooper());

@@ -12,6 +12,16 @@ public final class SearchNormalization {
     private SearchNormalization() {}
 
     public static String normalize(String text) {
+        validateScalars(text);
+        String nfc = Normalizer.normalize(text, Normalizer.Form.NFC);
+        String folded = Normalizer.normalize(UCharacter.foldCase(nfc, true), Normalizer.Form.NFC);
+        String spaced = WHITESPACE.matcher(folded).replaceAll(" ");
+        int start = spaced.startsWith(" ") ? 1 : 0;
+        int end = spaced.endsWith(" ") ? spaced.length()-1 : spaced.length();
+        return start < end ? spaced.substring(start,end) : "";
+    }
+
+    static void validateScalars(String text) {
         for (int i = 0; i < text.length();) {
             int cp = text.codePointAt(i);
             if (cp == 0 || cp >= 0xD800 && cp <= 0xDFFF) {
@@ -19,12 +29,6 @@ public final class SearchNormalization {
             }
             i += Character.charCount(cp);
         }
-        String nfc = Normalizer.normalize(text, Normalizer.Form.NFC);
-        String folded = Normalizer.normalize(UCharacter.foldCase(nfc, true), Normalizer.Form.NFC);
-        String spaced = WHITESPACE.matcher(folded).replaceAll(" ");
-        int start = spaced.startsWith(" ") ? 1 : 0;
-        int end = spaced.endsWith(" ") ? spaced.length()-1 : spaced.length();
-        return start < end ? spaced.substring(start,end) : "";
     }
 
     public static String prefixEnd(String prefix) {

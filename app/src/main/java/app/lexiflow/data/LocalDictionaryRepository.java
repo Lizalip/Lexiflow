@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -833,6 +834,57 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
             return new Entry(id,entry.getString(0),entry.getString(1),senses,attribution(entry.getString(2)),
                     entryMetadata,new ArrayList<>(forms),language);
         }
+    }
+
+    record StudySubject(String sourceLang, String foreignEntryId, String foreignLemma) {}
+
+    synchronized StudySubject studySubject(String entryId, String senseId, String targetLang) {
+        return database == null ? null : studySubject(database, manifest.schema() == 3, entryId, senseId, targetLang);
+    }
+
+    static StudySubject studySubject(SQLiteDatabase db, boolean bilingual, String entryId, String senseId,
+                                     String targetLang) {
+        if (!"en".equals(targetLang)) return null;
+        String language = bilingual ? "e.language" : "'en'";
+        try (Cursor entry = db.rawQuery("SELECT e.spelling," + language + " FROM entry e WHERE e.id=? "
+                + "AND (?='' OR EXISTS (SELECT 1 FROM sense s WHERE s.entry_id=e.id AND s.id=?))",
+                new String[]{entryId, senseId, senseId})) {
+            if (!entry.moveToFirst()) return null;
+            String source = entry.getString(1);
+            if (targetLang.equals(source)) {
+                return new StudySubject(source, entryId, SearchNormalization.normalize(entry.getString(0)));
+            }
+            if (bilingual && "ru".equals(source)) {
+                return russianStudySubject(db, entryId, senseId, targetLang);
+            }
+            return null;
+        }
+    }
+
+    private static StudySubject russianStudySubject(SQLiteDatabase db, String entryId, String senseId, String targetLang) {
+        var translations = new LinkedHashSet<String>();
+        try (Cursor rows = db.rawQuery("SELECT t.wording FROM translation t JOIN sense s ON s.id=t.sense_id "
+                + "WHERE s.entry_id=? AND (?='' OR s.id=?) AND t.language=?",
+                new String[]{entryId, senseId, senseId, targetLang})) {
+            while (rows.moveToNext()) {
+                translations.add(SearchNormalization.normalize(rows.getString(0)));
+                if (translations.size() > 1) break;
+            }
+        }
+        if (translations.size() == 1) {
+            String lemma = translations.iterator().next();
+            try (Cursor entries = db.rawQuery("SELECT id,spelling FROM entry "
+                    + "WHERE language=? AND search_key=? LIMIT 2", new String[]{targetLang, lemma})) {
+                if (entries.moveToFirst()) {
+                    String foreignId = entries.getString(0);
+                    String spelling = SearchNormalization.normalize(entries.getString(1));
+                    if (lemma.equals(spelling) && !entries.moveToNext()) {
+                        return new StudySubject("ru", foreignId, lemma);
+                    }
+                }
+            }
+        }
+        return new StudySubject("ru", null, null);
     }
 
     public synchronized java.util.Map<String,String> sourceLanguages(Set<String> ids) {

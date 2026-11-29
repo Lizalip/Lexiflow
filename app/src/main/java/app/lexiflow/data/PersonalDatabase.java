@@ -1,7 +1,7 @@
 package app.lexiflow.data;
 
+import android.content.Context;
 import androidx.annotation.NonNull;
-import androidx.room.ColumnInfo;
 import androidx.room.Dao;
 import androidx.room.Database;
 import androidx.room.Entity;
@@ -11,15 +11,28 @@ import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.PrimaryKey;
 import androidx.room.Query;
+import androidx.room.Room;
 import androidx.room.RoomDatabase;
 import androidx.room.Transaction;
 import java.util.List;
 
 @Database(entities = {PersonalDatabase.Saved.class, PersonalDatabase.Collection.class,
-        PersonalDatabase.Member.class, PersonalDatabase.Card.class, PersonalDatabase.Event.class},
-        version = 1, exportSchema = true)
+        PersonalDatabase.Member.class, PersonalDatabase.Card.class, PersonalDatabase.Event.class,
+        StudyJournal.Scope.class, StudyJournal.Mastery.class, StudyJournal.Session.class,
+        StudyJournal.Question.class, StudyJournal.Attempt.class},
+        version = 2, exportSchema = true)
 public abstract class PersonalDatabase extends RoomDatabase {
     public abstract Library library();
+    public abstract StudyJournal study();
+
+    public static PersonalDatabase open(Context context) {
+        return builder(context, "lexiflow-personal.sqlite").build();
+    }
+
+    static RoomDatabase.Builder<PersonalDatabase> builder(Context context, String name) {
+        return Room.databaseBuilder(context.getApplicationContext(), PersonalDatabase.class, name)
+                .addMigrations(PersonalMigration.V1_TO_V2);
+    }
 
     @Entity(tableName = "saved", indices = @Index(value = {"entryId","senseId"}, unique = true))
     public static class Saved {
@@ -119,7 +132,16 @@ public abstract class PersonalDatabase extends RoomDatabase {
         @Query("SELECT collectionId, count(*) AS words FROM members GROUP BY collectionId")
         public abstract List<CollectionCount> collectionCounts();
         @Query("SELECT * FROM members ORDER BY collectionId,savedId") public abstract List<Member> memberships();
-        @Insert(onConflict = OnConflictStrategy.IGNORE) public abstract long save(Saved item);
+        @Insert(onConflict = OnConflictStrategy.IGNORE) abstract long insertSaved(Saved item);
+        @Query("INSERT INTO saved_scope (savedId,targetLang) VALUES (:savedId,'en')")
+        abstract void seedStageOneScope(long savedId);
+
+        @Transaction
+        public long save(Saved item) {
+            long id = insertSaved(item);
+            if (id != -1) seedStageOneScope(id);
+            return id;
+        }
         @Query("UPDATE saved SET custom=:custom,note=:note WHERE id=:id") public abstract int edit(long id,String custom,String note);
         @Query("DELETE FROM saved WHERE id=:id") public abstract void remove(long id);
         @Insert(onConflict = OnConflictStrategy.IGNORE) public abstract long create(Collection collection);

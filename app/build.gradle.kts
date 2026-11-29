@@ -100,6 +100,7 @@ android {
         sourceSets.getByName("debug").assets.srcDir(rootProject.file("research/data/processed/design-preview"))
     }
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("research/data/processed/android-test-assets"))
+    sourceSets.getByName("androidTest").assets.srcDir("schemas")
     if (isolatedRuntimeCheck && providers.gradleProperty("lexiflow.capacityFixture").orNull == "true") {
         sourceSets.getByName("androidTest").assets.srcDir(rootProject.file(".gradle/benchmark-capacity-assets"))
     }

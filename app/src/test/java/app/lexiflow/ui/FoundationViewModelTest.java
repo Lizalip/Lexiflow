@@ -74,6 +74,23 @@ public class FoundationViewModelTest {
         assertEquals(draft, model.query());
     }
 
+    @Test public void profileAndHomeShortcutsPreserveTheirOwnBackOrigins() {
+        var model = new FoundationViewModel(new SavedStateHandle());
+        model.open(Screen.VOCABULARY);
+        model.back();
+        assertEquals(Screen.SEARCH,model.screen());
+        model.open(Screen.PROFILE);
+        model.open(Screen.PROGRESS);
+        model.open(Screen.SETTINGS);
+        model.back();
+        assertEquals(Screen.PROGRESS,model.screen());
+        model.back();
+        assertEquals(Screen.PROFILE,model.screen());
+        model.open(Screen.COLLECTIONS);
+        model.back();
+        assertEquals(Screen.PROFILE,model.screen());
+    }
+
     @Test public void settingsReturnsToTheSectionThatOpenedIt() {
         FoundationViewModel model = new FoundationViewModel(new SavedStateHandle());
         for (Screen section : new Screen[]{Screen.SEARCH, Screen.VOCABULARY, Screen.REVIEW, Screen.PROGRESS}) {

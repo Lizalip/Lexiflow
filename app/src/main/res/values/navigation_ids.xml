@@ -1,0 +1,6 @@
+<resources>
+    <item type="id" name="profile_statistics" />
+    <item type="id" name="profile_vocabulary" />
+    <item type="id" name="profile_collections" />
+    <item type="id" name="profile_settings" />
+</resources>

@@ -44,6 +44,11 @@
     <string name="collapse_section">Свернуть «%1$s»</string>
     <string name="app_name">LexiFlow</string>
     <string name="search">Поиск</string>
+    <string name="profile">Профиль</string>
+    <string name="profile_statistics">Статистика</string>
+    <string name="dictionary_greeting">Какое слово ищем?</string>
+    <string name="home_collection_heading">Мои подборки</string>
+    <string name="direction_accessibility">Направление %1$s. Нажмите, чтобы поменять</string>
     <string name="vocabulary">Мой словарь</string>
     <string name="review">Обучение</string>
     <string name="study_session">Карточки</string>

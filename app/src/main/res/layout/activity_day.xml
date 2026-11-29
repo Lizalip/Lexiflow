@@ -4,7 +4,7 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="@dimen/space_medium"
     android:importantForAccessibility="no"
-    app:indicatorColor="@color/blue"
-    app:trackColor="@color/mint"
+    app:indicatorColor="@color/burgundy"
+    app:trackColor="@color/blue_pearl"
     app:trackCornerRadius="4dp"
     app:trackThickness="8dp" />

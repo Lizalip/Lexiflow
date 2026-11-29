@@ -42,6 +42,7 @@ public final class FoundationViewModel extends ViewModel {
     private volatile int request;
     private volatile boolean disposed;
     final MutableLiveData<DictionaryView> dictionaryView = new MutableLiveData<>();
+    final MutableLiveData<List<PersonalDatabase.Collection>> homeCollections = new MutableLiveData<>();
     final MutableLiveData<LocalDictionaryRepository.ActivationStage> activation = new MutableLiveData<>();
     static final int PERSONAL_PAGE_SIZE = 50;
     static final int STUDY_ALL = 0, STUDY_NEW = 1, STUDY_DUE = 2;
@@ -108,6 +109,7 @@ public final class FoundationViewModel extends ViewModel {
                 notifyResult(R.string.personal_error);
             }
         });
+        if (screen() == Screen.SEARCH) refreshHomeCollections();
     }
 
     void refresh(boolean debounce) {
@@ -123,7 +125,7 @@ public final class FoundationViewModel extends ViewModel {
             finishQuiz();
             return;
         }
-        if (screen == Screen.STUDY_PREP) return;
+        if (screen == Screen.STUDY_PREP || screen == Screen.PROFILE) return;
         if (screen != Screen.SEARCH && screen != Screen.ENTRY && screen != Screen.SETTINGS) {
             refreshPersonal();
             return;
@@ -675,9 +677,13 @@ public final class FoundationViewModel extends ViewModel {
         return id == null ? 0 : id;
     }
     void selectCollection(long id) {
+        setCollection(id);
+        refreshPersonal();
+    }
+
+    void setCollection(long id) {
         state.set("collection",id);
         state.set(pageKey(Screen.COLLECTIONS),0);
-        refreshPersonal();
     }
 
     private static String pageKey(Screen screen) { return "personalPage." + screen.name(); }
@@ -786,18 +792,37 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     void open(Screen next) {
-        if (screen() == Screen.STUDY_PREP && next != Screen.STUDY_PREP) discardPreparation();
-        if (next == Screen.SETTINGS && screen() != Screen.SETTINGS) {
-            state.set("settingsOrigin", screen().name());
+        Screen current = screen();
+        if (next != current && (next == Screen.SETTINGS || next == Screen.VOCABULARY
+                || next == Screen.COLLECTIONS || next == Screen.PROGRESS)) {
+            state.set("origin." + next.name(), current.name());
         }
+        show(next);
+    }
+
+    private void show(Screen next) {
+        if (screen() == Screen.STUDY_PREP && next != Screen.STUDY_PREP) discardPreparation();
         state.set("screen", next.name());
+        if (next == Screen.SEARCH && worker != null) refreshHomeCollections();
         refresh(false);
+    }
+
+    private void refreshHomeCollections() {
+        worker.execute(() -> {
+            try {
+                var collections = personal.library().collections();
+                var preview = new java.util.ArrayList<>(collections.subList(0,Math.min(collections.size(),3)));
+                main.post(() -> { if (!disposed) homeCollections.setValue(preview); });
+            } catch (RuntimeException failure) {
+                android.util.Log.w("LexiFlowDictionary","Could not load collection shortcuts",failure);
+            }
+        });
     }
 
     void back() {
         Screen current = screen();
         if (current == Screen.STUDY_PREP) {
-            open(preparationOrigin == null ? Screen.REVIEW : preparationOrigin);
+            show(preparationOrigin == null ? Screen.REVIEW : preparationOrigin);
             return;
         }
         if (current == Screen.COLLECTIONS && collection() != 0) {
@@ -807,14 +832,12 @@ public final class FoundationViewModel extends ViewModel {
         String savedOrigin = state.get("savedOrigin");
         if (current == Screen.ENTRY && savedOrigin != null) {
             state.remove("savedOrigin");
-            open(Screen.valueOf(savedOrigin));
+            show(Screen.valueOf(savedOrigin));
             return;
         }
-        if (current == Screen.SETTINGS) {
-            open(savedScreen("settingsOrigin"));
-        } else {
-            open(current.parent() == current ? Screen.SEARCH : current.parent());
-        }
+        String origin = state.remove("origin." + current.name());
+        if (origin == null && current == Screen.SETTINGS) origin = state.remove("settingsOrigin");
+        show(origin == null ? (current.parent() == current ? Screen.SEARCH : current.parent()) : Screen.valueOf(origin));
     }
 
     void openSaved(String entryId,String senseId) {

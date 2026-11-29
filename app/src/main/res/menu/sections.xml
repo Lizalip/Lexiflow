@@ -1,6 +1,9 @@
-<menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:id="@+id/search" android:icon="@drawable/ic_search" android:title="@string/search" />
-    <item android:id="@+id/vocabulary" android:icon="@drawable/ic_vocabulary" android:title="@string/vocabulary" />
-    <item android:id="@+id/review" android:icon="@drawable/ic_review" android:title="@string/review" />
-    <item android:id="@+id/progress" android:icon="@drawable/ic_progress" android:title="@string/progress" />
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:id="@+id/search" android:icon="@drawable/ic_search" android:title="@string/search"
+        app:contentDescription="@string/search" />
+    <item android:id="@+id/review" android:icon="@drawable/ic_review" android:title="@string/review"
+        app:contentDescription="@string/review" />
+    <item android:id="@+id/profile" android:icon="@drawable/ic_profile" android:title="@string/profile"
+        app:contentDescription="@string/profile" />
 </menu>

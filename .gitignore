@@ -33,6 +33,7 @@ research/data/interim/
 # Android
 .gradle/
 **/build/
+/artifacts/stage2-p4a/*.apk
 local.properties
 .idea/
 *.iml

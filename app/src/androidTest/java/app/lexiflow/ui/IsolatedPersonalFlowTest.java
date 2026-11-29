@@ -61,7 +61,7 @@ public class IsolatedPersonalFlowTest {
             onView(withText(R.string.add_word)).perform(scrollTo(),click());
             onView(withText(R.string.word_in_vocabulary)).check(matches(org.hamcrest.Matchers.not(isEnabled())));
             back();
-            onView(withId(R.id.vocabulary)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_vocabulary);
             await(scenario,state -> state.screen() == Screen.VOCABULARY && state.savedCount() == 1,"one saved sense");
             savedResult().perform(scrollTo(),click());
             onView(withText(actions[1])).perform(click());
@@ -112,7 +112,7 @@ public class IsolatedPersonalFlowTest {
             capture(scenario,"05-collection");
             back();
             back();
-            onView(withId(R.id.review)).perform(click());
+            NavigationTest.selectPrimary(scenario,R.id.review);
             await(scenario,state -> state.screen() == Screen.REVIEW && state.learning().unstudied == 1,"one value counted");
             action(R.string.study_new_mode);
             RealResearchFlowTest.beginPrepared(scenario);
@@ -126,7 +126,7 @@ public class IsolatedPersonalFlowTest {
             onView(withId(R.id.study_next)).perform(click());
             RealResearchFlowTest.awaitQuiz(scenario,QuizSession::saved);
             action(R.string.study_done);
-            onView(withId(R.id.progress)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_statistics);
             await(scenario,state -> state.screen() == Screen.PROGRESS && state.reviewed() == 1
                     && state.successful() == 1,"reviews counted");
             capture(scenario,"08-progress");
@@ -139,7 +139,7 @@ public class IsolatedPersonalFlowTest {
             assertFalse("V2 was activated",java.util.Arrays.equals(originalPackage,Files.readAllBytes(pointer)));
         }
         try (ActivityScenario<MainActivity> reopened = ActivityScenario.launch(MainActivity.class)) {
-            onView(withId(R.id.vocabulary)).perform(click());
+            NavigationTest.openProfileShortcut(reopened,R.id.profile_vocabulary);
             await(reopened,state -> state.savedCount() == 1 && state.saved().stream().anyMatch(
                     item -> custom.equals(item.custom) && note.equals(item.note)), "data survived reopen and V2");
             savedResult().check(matches(isDisplayed()));

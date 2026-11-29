@@ -1,0 +1,45 @@
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/dictionary_header" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:visibility="gone" app:cardBackgroundColor="@color/burgundy"
+    app:cardCornerRadius="@dimen/panel_corner_radius" app:cardElevation="0dp" app:strokeWidth="0dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="@dimen/space_medium">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:baselineAligned="false">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="@string/app_name" android:textAppearance="@style/DictionaryWordmark" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/direction" style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:minHeight="@dimen/action_touch_target"
+                android:textColor="@color/on_burgundy" android:paddingHorizontal="@dimen/space_compact"
+                app:strokeColor="@color/rose_pearl" app:icon="@drawable/ic_swap"
+                app:iconTint="@color/on_burgundy" app:iconPadding="@dimen/space_small"
+                app:rippleColor="@color/rose_pearl" />
+        </LinearLayout>
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_small" android:accessibilityHeading="true"
+            android:text="@string/dictionary_greeting" android:textAppearance="@style/DictionaryGreeting" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/query_box" style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_compact" app:hintEnabled="false"
+            app:boxBackgroundColor="@color/paper" app:boxStrokeColor="@color/burgundy"
+            app:boxCornerRadiusTopStart="@dimen/search_field_radius" app:boxCornerRadiusTopEnd="@dimen/search_field_radius"
+            app:boxCornerRadiusBottomStart="@dimen/search_field_radius" app:boxCornerRadiusBottomEnd="@dimen/search_field_radius"
+            app:startIconDrawable="@drawable/ic_search" app:startIconTint="@color/burgundy"
+            app:endIconMode="clear_text" app:endIconTint="@color/secondary_text">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/query" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="@dimen/search_field_height" android:hint="@string/query_hint"
+                android:maxLength="256" android:maxLines="1" android:inputType="text" android:imeOptions="actionSearch"
+                android:textColor="@color/ink" android:textColorHint="@color/secondary_text"
+                android:importantForAutofill="no" android:saveEnabled="false" />
+        </com.google.android.material.textfield.TextInputLayout>
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

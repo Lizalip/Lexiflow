@@ -52,7 +52,7 @@ public class RealResearchFlowTest {
             awaitAvailable(scenario,120);
             Log.i(TAG,"demonstration dictionary available ms="+(SystemClock.elapsedRealtime()-launch));
             capture(scenario,"01-dictionary");
-            selectTab(scenario,R.id.vocabulary,Screen.VOCABULARY);
+            selectTab(scenario,R.id.profile_vocabulary,Screen.VOCABULARY);
             await(scenario,state -> state.screen()==Screen.VOCABULARY && state.savedCount()==0,"vocabulary is empty");
             onView(withText(R.string.no_words)).check(matches(isDisplayed()));
             onView(withId(R.id.vocabulary_collections)).perform(click());
@@ -88,7 +88,7 @@ public class RealResearchFlowTest {
             onView(withText(R.string.word_in_vocabulary)).check(matches(org.hamcrest.Matchers.not(isEnabled())));
             back();
             awaitAvailable(scenario);
-            selectTab(scenario,R.id.vocabulary,Screen.VOCABULARY);
+            selectTab(scenario,R.id.profile_vocabulary,Screen.VOCABULARY);
             await(scenario,state -> state.screen()==Screen.VOCABULARY && state.savedCount()==1,"saved meaning in vocabulary");
             onView(withId(R.id.vocabulary_collections)).perform(click());
             await(scenario,state -> state.screen()==Screen.COLLECTIONS && state.collection()==0,"collections list");
@@ -206,12 +206,12 @@ public class RealResearchFlowTest {
                     .check(matches(org.hamcrest.Matchers.not(isEnabled())));
             back();
             awaitAvailable(scenario);
-            selectTab(scenario,R.id.progress,Screen.PROGRESS);
+            selectTab(scenario,R.id.profile_statistics,Screen.PROGRESS);
             await(scenario,state -> state.screen()==Screen.PROGRESS && state.reviewed()==1
                     && state.successful()==1 && state.savedCount()==1
                     && state.activity().get(6).reviews()==1,"real progress updated");
             capture(scenario,"08-progress");
-            selectTab(scenario,R.id.vocabulary,Screen.VOCABULARY);
+            selectTab(scenario,R.id.profile_vocabulary,Screen.VOCABULARY);
             await(scenario,state -> state.screen()==Screen.VOCABULARY && state.savedCount()==1,"saved meaning in vocabulary");
             onView(withId(R.id.saved_query)).perform(replaceText("book"));
             await(scenario,state -> state.savedQuery().equals("book") && state.rowCount()==1,"search finds saved word");
@@ -289,12 +289,13 @@ public class RealResearchFlowTest {
         long launch = SystemClock.elapsedRealtime();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             awaitAvailable(scenario);
-            onView(withId(R.id.research_banner)).check(matches(isDisplayed()));
+            onView(withText(R.string.research_short_notice)).check(doesNotExist());
             String version = view(scenario).corpusVersion();
-            onView(withId(R.id.settings)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_settings);
             awaitAvailable(scenario);
             onView(withText(containsString(version))).perform(scrollTo()).check(matches(isDisplayed()));
             back();
+            NavigationTest.selectPrimary(scenario,R.id.search);
             awaitAvailable(scenario);
             Log.i(TAG,"initial dictionary UI ms="+(SystemClock.elapsedRealtime()-launch));
             capture(scenario,"01-dictionary");
@@ -325,7 +326,7 @@ public class RealResearchFlowTest {
             action(R.string.add_word);
             awaitDictionary(scenario,FoundationViewModel.DictionaryView::added,"word added");
             back();
-            onView(withId(R.id.vocabulary)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_vocabulary);
             await(scenario,state -> state.savedCount()==1,"saved real sense");
             String[] actions = target.getResources().getStringArray(R.array.saved_actions);
             savedResult("book").perform(scrollTo(),click());
@@ -354,7 +355,7 @@ public class RealResearchFlowTest {
             capture(scenario,"05-collection");
             back();
             back();
-            onView(withId(R.id.review)).perform(click());
+            NavigationTest.selectPrimary(scenario,R.id.review);
             await(scenario,state -> state.screen() == Screen.REVIEW && state.learning().unstudied == 1,"one value counted");
             action(R.string.study_new_mode);
             beginPrepared(scenario);
@@ -365,7 +366,7 @@ public class RealResearchFlowTest {
             action(R.string.quiz_continue);
             awaitQuiz(scenario,QuizSession::saved);
             action(R.string.study_done);
-            onView(withId(R.id.progress)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_statistics);
             await(scenario,state -> state.screen()==Screen.PROGRESS && state.reviewed()==1,"statistics updated");
             capture(scenario,"08-progress");
             onView(withId(R.id.settings)).perform(click());
@@ -381,10 +382,10 @@ public class RealResearchFlowTest {
         assumeTrue(LocalDictionaryRepository.isResearchProfile(target));
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             awaitAvailable(scenario);
-            onView(withId(R.id.vocabulary)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_vocabulary);
             await(scenario,state -> state.saved().stream().anyMatch(row ->
                     row.spelling.equals("book") && row.note.equals(NOTE) && row.custom.equals(CUSTOM)),"personal data persisted");
-            onView(withId(R.id.progress)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_statistics);
             await(scenario,state -> state.screen()==Screen.PROGRESS && state.reviewed()==1
                     && state.successful()==1 && state.cards()==2,"review history persisted");
         }
@@ -437,7 +438,7 @@ public class RealResearchFlowTest {
             action(R.string.add_word);
             awaitDictionary(scenario,FoundationViewModel.DictionaryView::added,"word added");
             back();
-            onView(withId(R.id.vocabulary)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_vocabulary);
             await(scenario,state -> state.savedCount()==2 && state.saved().stream().anyMatch(row ->
                     "book".equals(row.spelling) && CUSTOM.equals(row.custom)),"previous English save survived update");
             String[] actions = target.getResources().getStringArray(R.array.saved_actions);
@@ -455,7 +456,7 @@ public class RealResearchFlowTest {
                 savedResult(word).perform(scrollTo(),click());
                 onView(withText(actions[index])).perform(click());
             }
-            onView(withId(R.id.review)).perform(click());
+            NavigationTest.selectPrimary(scenario,R.id.review);
             await(scenario,state -> state.screen() == Screen.REVIEW && state.learning().unstudied == 1,"new value counted");
             action(R.string.study_new_mode);
             beginPrepared(scenario);
@@ -464,7 +465,7 @@ public class RealResearchFlowTest {
             action(R.string.quiz_continue);
             awaitQuiz(scenario,QuizSession::saved);
             action(R.string.study_done);
-            onView(withId(R.id.progress)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_statistics);
             await(scenario,state -> state.screen()==Screen.PROGRESS && state.reviewed()==2 && state.cards()==4,
                     "both languages retain review history");
         }
@@ -702,7 +703,7 @@ public class RealResearchFlowTest {
                 assertEquals(DictionaryRepository.Status.AVAILABLE,view(scenario).status());
                 assertEquals(expectedVersion,view(scenario).corpusVersion());
             }
-            onView(withId(R.id.vocabulary)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_vocabulary);
             await(scenario,state -> state.savedCount()==(added==null ? 2 : 3) && state.saved().stream().anyMatch(row ->
                     word.equals(row.spelling) && "Local trial note".equals(row.note)
                     && "Local trial gloss".equals(row.custom)),"both saved languages persisted");
@@ -726,7 +727,7 @@ public class RealResearchFlowTest {
             await(scenario,state -> state.collection()!=0 && state.saved().size()==2,"collection persisted");
             back();
             back();
-            onView(withId(R.id.progress)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_statistics);
             await(scenario,state -> state.screen()==Screen.PROGRESS && state.cards()==4 && state.reviewed()==2,
                     "bilingual review history persisted");
         }
@@ -763,7 +764,7 @@ public class RealResearchFlowTest {
             action(R.string.add_word);
             awaitDictionary(scenario,FoundationViewModel.DictionaryView::added,"word added");
             back();
-            onView(withId(R.id.vocabulary)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_vocabulary);
             await(scenario,state -> state.savedCount()==3 && state.saved().stream()
                     .anyMatch(row -> hit.senseId().equals(row.senseId)),"expanded Russian sense saved");
         }
@@ -896,7 +897,7 @@ public class RealResearchFlowTest {
         }
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             awaitAvailable(scenario);
-            onView(withId(R.id.vocabulary)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_vocabulary);
             await(scenario,state -> state.saved().stream().anyMatch(row -> "hypothesis".equals(row.spelling)),
                     "saved word remains available despite missing article");
             savedResult("hypothesis").perform(scrollTo(),click());
@@ -950,7 +951,7 @@ public class RealResearchFlowTest {
                 personal.close();
                 dictionary.close();
             }
-            onView(withId(R.id.vocabulary)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_vocabulary);
             await(scenario,state -> state.savedCount()==3,"expanded vocabulary loaded");
             savedAction(target.getResources().getStringArray(R.array.saved_actions)[0]);
             awaitDictionary(scenario,state -> state.entry()!=null && state.entry().spelling().equals("book"),
@@ -1104,16 +1105,8 @@ public class RealResearchFlowTest {
         throw new AssertionError("study preparation did not produce a question");
     }
     private static void selectTab(ActivityScenario<MainActivity> scenario,int tab,Screen expected) {
-        var current = new java.util.concurrent.atomic.AtomicReference<Screen>();
-        onView(withId(tab)).perform(click());
-        for (int attempt=0;attempt<10;attempt++) {
-            scenario.onActivity(activity -> current.set(new ViewModelProvider(activity)
-                    .get(FoundationViewModel.class).screen()));
-            if (current.get()==expected) return;
-            SystemClock.sleep(100);
-        }
-        // A physical tap can land during the system inset transition when returning from an article.
-        onView(withId(tab)).perform(click());
+        if (tab == R.id.profile_vocabulary || tab == R.id.profile_statistics) NavigationTest.openProfileShortcut(scenario,tab);
+        else NavigationTest.selectPrimary(scenario,tab);
         scenario.onActivity(activity -> assertEquals(expected,new ViewModelProvider(activity)
                 .get(FoundationViewModel.class).screen()));
     }

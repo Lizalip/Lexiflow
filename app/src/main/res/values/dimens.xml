@@ -7,6 +7,11 @@
     <dimen name="panel_accent_width">32dp</dimen>
     <dimen name="panel_accent_height">4dp</dimen>
     <dimen name="action_touch_target">48dp</dimen>
+    <dimen name="space_compact">12dp</dimen>
+    <dimen name="search_field_height">54dp</dimen>
+    <dimen name="search_field_radius">18dp</dimen>
+    <dimen name="section_bar_height">58dp</dimen>
+    <dimen name="section_icon_size">22dp</dimen>
     <dimen name="content_max_width">720dp</dimen>
-    <dimen name="content_horizontal_padding">@dimen/space_large</dimen>
+    <dimen name="content_horizontal_padding">@dimen/space_medium</dimen>
 </resources>

@@ -1,32 +1,37 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:orientation="vertical" android:paddingVertical="@dimen/space_large"
+    android:orientation="vertical" android:paddingVertical="@dimen/space_medium"
     android:paddingHorizontal="@dimen/content_horizontal_padding"
     android:layout_width="match_parent" android:layout_height="wrap_content">
 
     <TextView android:id="@+id/title" android:textAppearance="@style/PageHeading"
         android:accessibilityHeading="true" android:layout_width="match_parent" android:layout_height="wrap_content" />
 
-    <TextView android:id="@+id/research_banner" android:visibility="gone"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_small" android:text="@string/research_short_notice" />
-
     <TextView android:id="@+id/pair" android:text="@string/pair" android:textAppearance="?attr/textAppearanceTitleMedium"
         android:layout_marginTop="@dimen/space_small" android:layout_width="match_parent" android:layout_height="wrap_content" />
 
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/query_box" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_small" android:hint="@string/query_hint"
-        app:boxCornerRadiusTopStart="12dp" app:boxCornerRadiusTopEnd="12dp"
-        app:boxCornerRadiusBottomStart="12dp" app:boxCornerRadiusBottomEnd="12dp"
-        app:startIconDrawable="@drawable/ic_search" app:endIconMode="clear_text"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/query" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="@dimen/action_touch_target" android:paddingVertical="12dp"
-            android:maxLength="256" android:maxLines="1" android:inputType="text" android:imeOptions="actionDone"
-            android:importantForAutofill="no" android:saveEnabled="false" />
-    </com.google.android.material.textfield.TextInputLayout>
+    <include layout="@layout/dictionary_header" />
+
+    <LinearLayout android:id="@+id/home_shortcuts" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_compact"
+        android:baselineAligned="false" android:visibility="gone">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/home_vocabulary" style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginEnd="@dimen/space_small" android:minHeight="@dimen/action_touch_target"
+            android:paddingHorizontal="@dimen/space_small" android:text="@string/vocabulary"
+            app:icon="@drawable/ic_vocabulary" app:iconGravity="textStart" app:iconSize="@dimen/section_icon_size" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/home_collections" style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:minHeight="@dimen/action_touch_target" android:paddingHorizontal="@dimen/space_small"
+            android:text="@string/collections" app:backgroundTint="@color/rose_pearl"
+            app:icon="@drawable/ic_folder" app:iconGravity="textStart" app:iconSize="@dimen/section_icon_size" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/home_collection_rows"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_medium" android:orientation="vertical" android:visibility="gone" />
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/saved_query_box" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -42,18 +47,14 @@
             android:importantForAutofill="no" android:saveEnabled="false" />
     </com.google.android.material.textfield.TextInputLayout>
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/direction" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        style="@style/Widget.Material3.Button.TextButton" />
-
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/screen_panel"
         android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_large"
-        app:cardCornerRadius="@dimen/panel_corner_radius" app:cardBackgroundColor="@color/mint" app:strokeWidth="0dp">
+        app:cardCornerRadius="@dimen/panel_corner_radius" app:cardBackgroundColor="@color/blue_pearl" app:strokeWidth="0dp">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:padding="@dimen/space_large">
             <View android:layout_width="@dimen/panel_accent_width"
-                android:layout_height="@dimen/panel_accent_height" android:background="@color/coral"
+                android:layout_height="@dimen/panel_accent_height" android:background="@color/burgundy"
                 android:importantForAccessibility="no" />
             <TextView android:id="@+id/panel_title" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:accessibilityHeading="true"

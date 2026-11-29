@@ -1,21 +1,37 @@
 <resources>
     <style name="Theme.LexiFlow" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">@color/blue</item>
-        <item name="colorSecondary">@color/ink</item>
+        <item name="colorPrimary">@color/burgundy</item>
+        <item name="colorOnPrimary">@color/on_burgundy</item>
+        <item name="colorPrimaryContainer">@color/rose_pearl</item>
+        <item name="colorOnPrimaryContainer">@color/ink</item>
+        <item name="colorSecondary">@color/secondary_text</item>
         <item name="colorSurface">@color/paper</item>
         <item name="colorOnSurface">@color/ink</item>
-        <item name="colorSecondaryContainer">@color/mint</item>
+        <item name="colorOnSurfaceVariant">@color/secondary_text</item>
+        <item name="colorOutline">@color/editorial_outline</item>
+        <item name="colorOutlineVariant">@color/editorial_divider</item>
+        <item name="colorSecondaryContainer">@color/blue_pearl</item>
         <item name="colorOnSecondaryContainer">@color/ink</item>
         <item name="android:windowBackground">@color/paper</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:fontFamily">sans-serif</item>
     </style>
-    <style name="PageHeading" parent="TextAppearance.Material3.HeadlineLarge">
+    <style name="PageHeading" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="android:fontFamily">serif</item>
+        <item name="android:textColor">@color/ink</item>
+    </style>
+    <style name="PanelHeading" parent="TextAppearance.Material3.TitleMedium">
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">@color/ink</item>
     </style>
-    <style name="PanelHeading" parent="TextAppearance.Material3.TitleLarge">
-        <item name="android:textColor">@color/ink</item>
+    <style name="DictionaryGreeting" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:fontFamily">serif</item>
+        <item name="android:textColor">@color/on_burgundy</item>
+    </style>
+    <style name="DictionaryWordmark" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.06</item>
+        <item name="android:textColor">@color/rose_pearl</item>
     </style>
 </resources>

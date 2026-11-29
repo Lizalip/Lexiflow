@@ -1,10 +1,13 @@
 <resources>
     <color name="quiz_correct">#21653D</color>
     <color name="quiz_wrong">#A42432</color>
-    <color name="paper">#F7F8F4</color>
-    <color name="ink">#17283D</color>
-    <color name="mint">#C8F1E2</color>
-    <color name="blue">#335CF0</color>
-    <color name="coral">#D87968</color>
-    <color name="secondary_text">#485866</color>
+    <color name="paper">#FCFCF7</color>
+    <color name="ink">#301C1B</color>
+    <color name="burgundy">#64303D</color>
+    <color name="blue_pearl">#C3DBE7</color>
+    <color name="rose_pearl">#E9D1C9</color>
+    <color name="on_burgundy">#FFFFFF</color>
+    <color name="secondary_text">#6A555B</color>
+    <color name="editorial_outline">#89737A</color>
+    <color name="editorial_divider">#E5D8D9</color>
 </resources>

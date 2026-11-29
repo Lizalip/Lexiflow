@@ -65,6 +65,13 @@ public final class MainActivity extends AppCompatActivity {
         query = findViewById(R.id.query);
         query.setText(model.query());
         query.setSelection(query.length());
+        query.setOnEditorActionListener((view,action,event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return false;
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(query.getWindowToken(),0);
+            query.clearFocus();
+            model.refresh(false);
+            return true;
+        });
         query.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -84,8 +91,7 @@ public final class MainActivity extends AppCompatActivity {
         });
         navigation.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
-            open(id == R.id.search ? Screen.SEARCH : id == R.id.review ? Screen.REVIEW
-                    : id == R.id.progress ? Screen.PROGRESS : Screen.VOCABULARY);
+            open(id == R.id.search ? Screen.SEARCH : id == R.id.review ? Screen.REVIEW : Screen.PROFILE);
             return true;
         });
         toolbar.setOnMenuItemClickListener(item -> {
@@ -98,7 +104,10 @@ public final class MainActivity extends AppCompatActivity {
         findViewById(R.id.action).setOnClickListener(v -> open(model.screen().detail()));
         getOnBackPressedDispatcher().addCallback(this, back);
         findViewById(R.id.direction).setOnClickListener(v -> model.toggleDirection());
+        findViewById(R.id.home_vocabulary).setOnClickListener(v -> open(Screen.VOCABULARY));
+        findViewById(R.id.home_collections).setOnClickListener(v -> openCollection(0));
         model.dictionaryView.observe(this, view -> renderDictionary());
+        model.homeCollections.observe(this, rows -> renderHomeCollections());
         model.activation.observe(this,stage -> {
             var view = model.dictionaryView.getValue();
             if (view != null && view.status() == DictionaryRepository.Status.LOADING) renderDictionary();
@@ -141,11 +150,17 @@ public final class MainActivity extends AppCompatActivity {
         render();
     }
 
+    private void openCollection(long id) {
+        model.setCollection(id);
+        open(Screen.COLLECTIONS);
+    }
+
     private void render() {
         Screen screen = model.screen();
         if (pronunciation != null) pronunciation.stop();
-        boolean nested = screen.parent() != screen || screen == Screen.SETTINGS;
+        boolean nested = screen.parent() != screen;
         back.setEnabled(screen != Screen.SEARCH);
+        toolbar.setVisibility(nested ? View.VISIBLE : View.GONE);
         if (nested) {
             toolbar.setNavigationIcon(R.drawable.ic_back);
             toolbar.setNavigationContentDescription(R.string.back);
@@ -157,24 +172,22 @@ public final class MainActivity extends AppCompatActivity {
         toolbar.getMenu().findItem(R.id.vocabulary_display).setVisible(screen == Screen.VOCABULARY);
         navigation.setVisibility(nested ? View.GONE : View.VISIBLE);
         if (!nested) {
-            int id = screen == Screen.SEARCH ? R.id.search : screen == Screen.REVIEW ? R.id.review
-                    : screen == Screen.PROGRESS ? R.id.progress : R.id.vocabulary;
+            int id = screen == Screen.SEARCH ? R.id.search : screen == Screen.REVIEW ? R.id.review : R.id.profile;
             navigation.getMenu().findItem(id).setChecked(true);
         }
         ((TextView) findViewById(R.id.title)).setText(screen.title);
-        boolean showTitle = screen != Screen.ENTRY && screen != Screen.STUDY
+        boolean showTitle = screen != Screen.SEARCH && screen != Screen.ENTRY && screen != Screen.STUDY
                 && (screen != Screen.COLLECTIONS || model.collection()==0);
         findViewById(R.id.title).setVisibility(showTitle ? View.VISIBLE : View.GONE);
         findViewById(R.id.study_next).setVisibility(View.GONE);
         findViewById(R.id.screen_panel).setVisibility(screen == Screen.COLLECTIONS || screen == Screen.STUDY || screen == Screen.STUDY_PREP
-                || screen == Screen.REVIEW ? View.GONE : View.VISIBLE);
-        findViewById(R.id.research_banner).setVisibility(View.GONE);
+                || screen == Screen.REVIEW || screen == Screen.PROFILE ? View.GONE : View.VISIBLE);
         setTitle(screen == Screen.ENTRY ? R.string.app_name : screen.title);
         findViewById(R.id.pair).setVisibility(screen == Screen.SETTINGS ? View.VISIBLE : View.GONE);
-        findViewById(R.id.query_box).setVisibility(screen == Screen.SEARCH ? View.VISIBLE : View.GONE);
+        findViewById(R.id.dictionary_header).setVisibility(screen == Screen.SEARCH ? View.VISIBLE : View.GONE);
         findViewById(R.id.saved_query_box).setVisibility(screen == Screen.VOCABULARY ? View.VISIBLE : View.GONE);
-        ((TextView) findViewById(R.id.panel_title)).setText(screen.heading);
-        ((TextView) findViewById(R.id.body)).setText(screen.body);
+        ((TextView) findViewById(R.id.panel_title)).setText(screen.heading == 0 ? "" : getString(screen.heading));
+        ((TextView) findViewById(R.id.body)).setText(screen.body == 0 ? "" : getString(screen.body));
         MaterialButton action = findViewById(R.id.action);
         action.getLayoutParams().width = screen == Screen.VOCABULARY
                 ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -192,8 +205,10 @@ public final class MainActivity extends AppCompatActivity {
         TextView body = findViewById(R.id.body);
         MaterialButton direction = findViewById(R.id.direction);
         LinearLayout rows = findViewById(R.id.results);
-        direction.setVisibility(screen == Screen.SEARCH ? View.VISIBLE : View.GONE);
-        direction.setText(model.reverse() ? R.string.reverse_search : R.string.forward_search);
+        int label = model.reverse() ? R.string.reverse_search : R.string.forward_search;
+        direction.setText(label);
+        direction.setContentDescription(getString(R.string.direction_accessibility,getString(label)));
+        renderHomeCollections();
         var state = model.dictionaryView.getValue();
         if (state == null) return;
         if (screen == Screen.SETTINGS) {
@@ -271,6 +286,26 @@ public final class MainActivity extends AppCompatActivity {
                     }
                 });
             }
+        }
+    }
+
+    private void renderHomeCollections() {
+        boolean show = model.screen() == Screen.SEARCH && model.query().trim().isEmpty();
+        findViewById(R.id.home_shortcuts).setVisibility(show ? View.VISIBLE : View.GONE);
+        LinearLayout rows = findViewById(R.id.home_collection_rows);
+        var collections = model.homeCollections.getValue();
+        if (!show || collections == null || collections.isEmpty()) {
+            rows.setVisibility(View.GONE);
+            return;
+        }
+        rows.removeAllViews();
+        rows.setVisibility(View.VISIBLE);
+        addSectionHeading(rows,getString(R.string.home_collection_heading));
+        for (var collection : collections) {
+            View row = navigationRow(rows,R.drawable.ic_folder,collection.name,"",false,() -> openCollection(collection.id));
+            TextView title = row.findViewById(R.id.row_title);
+            title.setMaxLines(1);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
     }
 
@@ -391,7 +426,7 @@ public final class MainActivity extends AppCompatActivity {
             var layout = text.getLayout();
             if (layout == null || layout.getLineCount() == 0
                     || layout.getEllipsisCount(layout.getLineCount()-1) == 0) return;
-            text.setTextColor(getColor(R.color.blue));
+            text.setTextColor(getColor(R.color.burgundy));
             text.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(R.string.article_pronunciations)
                     .setMessage(full).setPositiveButton(android.R.string.ok,null).show());
             ViewCompat.replaceAccessibilityAction(text,androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -542,6 +577,10 @@ public final class MainActivity extends AppCompatActivity {
         pronunciationControls.clear();
         rows.removeAllViews();
         findViewById(R.id.study_next).setVisibility(View.GONE);
+        if (screen == Screen.PROFILE) {
+            renderProfile(rows);
+            return;
+        }
         if (screen == Screen.STUDY_PREP) {
             renderPreparation(rows);
             return;
@@ -629,7 +668,7 @@ public final class MainActivity extends AppCompatActivity {
                 LocalDictionaryRepository.isResearchProfile(this)).replace(" · ",", ") : item.custom;
     }
 
-    private void navigationRow(LinearLayout rows,int icon,CharSequence title,CharSequence detail,
+    private View navigationRow(LinearLayout rows,int icon,CharSequence title,CharSequence detail,
                                boolean primary,Runnable action) {
         var row = (com.google.android.material.card.MaterialCardView)getLayoutInflater()
                 .inflate(R.layout.navigation_row,rows,false);
@@ -643,17 +682,30 @@ public final class MainActivity extends AppCompatActivity {
         leading.setImageResource(icon);
         chevron.setVisibility(action==null ? View.INVISIBLE : View.VISIBLE);
         if (primary) {
-            row.setCardBackgroundColor(getColor(R.color.blue));
-            titleView.setTextColor(android.graphics.Color.WHITE);
-            detailView.setTextColor(android.graphics.Color.WHITE);
-            leading.setColorFilter(android.graphics.Color.WHITE);
-            chevron.setColorFilter(android.graphics.Color.WHITE);
+            row.setCardBackgroundColor(getColor(R.color.burgundy));
+            int onBurgundy = getColor(R.color.on_burgundy);
+            titleView.setTextColor(onBurgundy);
+            detailView.setTextColor(onBurgundy);
+            leading.setColorFilter(onBurgundy);
+            chevron.setColorFilter(onBurgundy);
         }
         if (action!=null) {
             row.setOnClickListener(v -> action.run());
             row.setFocusable(true);
         }
         rows.addView(row);
+        return row;
+    }
+
+    private void renderProfile(LinearLayout rows) {
+        navigationRow(rows,R.drawable.ic_progress,getString(R.string.profile_statistics),"",false,() -> open(Screen.PROGRESS))
+                .setId(R.id.profile_statistics);
+        navigationRow(rows,R.drawable.ic_vocabulary,getString(R.string.vocabulary),"",false,() -> open(Screen.VOCABULARY))
+                .setId(R.id.profile_vocabulary);
+        navigationRow(rows,R.drawable.ic_folder,getString(R.string.collections),"",false,() -> openCollection(0))
+                .setId(R.id.profile_collections);
+        navigationRow(rows,R.drawable.ic_settings,getString(R.string.settings),"",false,() -> open(Screen.SETTINGS))
+                .setId(R.id.profile_settings);
     }
 
     private void renderProgress(LinearLayout rows,TextView heading,TextView body,FoundationViewModel.PersonalView state) {
@@ -1061,7 +1113,7 @@ public final class MainActivity extends AppCompatActivity {
                 if (correct || i==quiz.selected()) {
                     var color = android.content.res.ColorStateList.valueOf(
                             getColor(correct ? R.color.quiz_correct : R.color.quiz_wrong));
-                    int accent = getColor(correct ? R.color.mint : R.color.coral);
+                    int accent = getColor(correct ? R.color.blue_pearl : R.color.rose_pearl);
                     button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                             androidx.core.graphics.ColorUtils.blendARGB(getColor(R.color.paper),accent,0.3f)));
                     button.setIconResource(correct ? R.drawable.ic_check : R.drawable.ic_wrong);

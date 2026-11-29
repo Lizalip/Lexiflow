@@ -6,6 +6,7 @@ enum Screen {
     SEARCH(R.string.dictionary, R.string.no_corpus, R.string.no_corpus_body, R.string.open_entry),
     VOCABULARY(R.string.vocabulary, R.string.no_words, R.string.no_words_body, R.string.open_collections),
     REVIEW(R.string.review, R.string.no_review, R.string.no_review_body, R.string.open_progress),
+    PROFILE(R.string.profile, 0, 0, 0),
     STUDY_PREP(R.string.study_preparation, R.string.study_loading, R.string.study_loading_body, 0),
     STUDY(R.string.study_session, R.string.study_loading, R.string.study_loading_body, 0),
     ENTRY(R.string.entry, R.string.no_entry, R.string.no_entry_body, 0),
@@ -39,6 +40,7 @@ enum Screen {
             case ENTRY -> SEARCH;
             case COLLECTIONS -> VOCABULARY;
             case STUDY, STUDY_PREP -> REVIEW;
+            case VOCABULARY, PROGRESS, SETTINGS -> PROFILE;
             default -> this;
         };
     }

@@ -89,7 +89,7 @@ public class DesignPreviewTest {
             NavigationTest.awaitDictionary(scenario);
             capture(scenario,"03-entry");
             onView(withContentDescription(R.string.back)).perform(click());
-            onView(withId(R.id.vocabulary)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_vocabulary);
             await(scenario,state -> state.screen() == Screen.VOCABULARY && state.savedCount() == 4,"preview library");
             capture(scenario,"04-vocabulary");
             onView(withId(R.id.vocabulary_collections)).perform(click());
@@ -99,7 +99,7 @@ public class DesignPreviewTest {
             capture(scenario,"05-collection");
             onView(withContentDescription(R.string.back)).perform(click());
             onView(withContentDescription(R.string.back)).perform(click());
-            onView(withId(R.id.review)).perform(click());
+            NavigationTest.selectPrimary(scenario,R.id.review);
             await(scenario,state -> state.screen() == Screen.REVIEW && state.learning().unstudied > 0,"preview learning");
             onView(withText(startsWith("Учить новые слова"))).perform(scrollTo(),click());
             RealResearchFlowTest.beginPrepared(scenario);
@@ -108,14 +108,14 @@ public class DesignPreviewTest {
             RealResearchFlowTest.chooseQuizOption(scenario,quiz.question().correct());
             capture(scenario,"07-review-answer");
             onView(withContentDescription(R.string.back)).perform(click());
-            onView(withId(R.id.progress)).perform(click());
+            NavigationTest.openProfileShortcut(scenario,R.id.profile_statistics);
             await(scenario,state -> state.screen() == Screen.PROGRESS && state.reviewed() == 1,"preview statistics");
             capture(scenario,"08-progress");
             onView(withId(R.id.settings)).perform(click());
             NavigationTest.awaitDictionary(scenario);
             capture(scenario,"09-settings");
             onView(withContentDescription(R.string.back)).perform(click());
-            onView(withId(R.id.search)).perform(click());
+            NavigationTest.selectPrimary(scenario,R.id.search);
             NavigationTest.awaitDictionary(scenario);
             onView(withTagValue(org.hamcrest.Matchers.is((Object)previewSense))).perform(scrollTo(),click());
             NavigationTest.awaitDictionary(scenario);

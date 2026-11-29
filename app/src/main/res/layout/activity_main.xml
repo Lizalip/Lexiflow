@@ -5,7 +5,7 @@
 
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:minHeight="@dimen/action_touch_target" app:menu="@menu/toolbar" />
+        android:minHeight="@dimen/detail_toolbar_height" app:menu="@menu/toolbar" />
 
     <ScrollView android:id="@+id/scroll" android:layout_width="match_parent"
         android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true">

@@ -154,6 +154,28 @@ public class StudyPersistenceTest {
         assertEquals(1,room.library().quizExercise(card.cardId()).intervalDays);
     }
 
+    @Test public void statisticsUseAttemptedLemmasAndExcludeLegacyReviewEvents() {
+        var journal = room.study();
+        var first = save("en","cat","1",90,3);
+        var second = save("en","cat","2",90,3);
+        var legacy = save("en","dog","1",90,3);
+        var event = new PersonalDatabase.Event();
+        event.cardId = legacy.cardId();
+        event.reviewedAt = 95;
+        event.rating = 2;
+        room.library().addEvent(event);
+        assertEquals(0,journal.learningLemmaCount());
+        var session = journal.startSession("en",100);
+        choice(answer(session,101,"wrong"),first,FOREIGN_TO_RU,"cat","кот");
+        choice(answer(session,102,"кот"),second,FOREIGN_TO_RU,"cat","кот");
+        assertEquals(0,journal.mastery(first.savedId()).score());
+        assertEquals(1,journal.learningLemmaCount());
+        assertEquals(2,journal.activityDays(DAY.toString(),DAY.toString(),"en").get(0).answers);
+        journal.setManualKnown(second.savedId(),true,103);
+        assertEquals(1,journal.knownLemmaCount("en"));
+        assertEquals(0,journal.learningLemmaCount());
+    }
+
     private StudyJournal.CardSnapshot save(String language,String lemma,String sense,long due,int days) {
         var item = new PersonalDatabase.Saved();
         item.entryId = language + "-" + lemma;

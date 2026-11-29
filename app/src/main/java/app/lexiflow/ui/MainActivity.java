@@ -213,6 +213,8 @@ public final class MainActivity extends AppCompatActivity {
         if (state == null) return;
         if (screen == Screen.SETTINGS) {
             rows.removeAllViews();
+            addOutlineAction(rows,getString(R.string.mastery_display) + " · " + getString(masteryModeLabel(model.masteryMode())),
+                    this::chooseMasteryMode);
             heading.setText(switch (state.status()) {
                 case AVAILABLE -> R.string.dictionary_available;
                 case MISSING -> R.string.no_installed_dictionary;
@@ -278,6 +280,7 @@ public final class MainActivity extends AppCompatActivity {
                         render();
                     });
                     result.setTag(hit.senseId());
+                    addMasteryRing(result.findViewById(R.id.result_line),state.hitMastery().get(hit));
                 }
                 ScrollView scroll = findViewById(R.id.scroll);
                 scroll.post(() -> {
@@ -339,42 +342,56 @@ public final class MainActivity extends AppCompatActivity {
         var entry = view.entry();
         var translations = ArticleDisplay.translations(sense,view.corpusVersion()!=null
                 && view.corpusVersion().startsWith("research-"));
+        var metadata = new java.util.ArrayList<>(entry.metadata());
+        if (sense != null) metadata.addAll(sense.metadata());
         View hero = getLayoutInflater().inflate(R.layout.article_hero,rows,false);
         ((TextView)hero.findViewById(R.id.article_word)).setText(TranslationDisplay.russian(entry.spelling()));
+        TextView posTag = hero.findViewById(R.id.article_pos_tag);
+        String pos = localPartOfSpeech(entry.pos());
+        posTag.setVisibility(pos.isEmpty() ? View.GONE : View.VISIBLE);
+        posTag.setText(pos);
+        if (sense != null && model.masteryMode().shows(view.mastery() != null)) {
+            addMasteryRing(hero.findViewById(R.id.article_word_line),
+                    view.mastery() == null ? app.lexiflow.data.MasteryState.EMPTY : view.mastery());
+        }
+        var pronunciations = metadataValues(metadata,"ipa","pronunciation");
+        if (!pronunciations.isEmpty()) addTranscriptions(hero.findViewById(R.id.article_ipa),pronunciations);
         TextView translation = hero.findViewById(R.id.article_translation);
         translation.setText(translations.isEmpty() ? getString(R.string.article_no_translation) : translations.get(0));
         TextView variants = hero.findViewById(R.id.article_variants);
         variants.setVisibility(translations.size() < 2 ? View.GONE : View.VISIBLE);
-        if (translations.size() > 1) variants.setText(getString(R.string.article_variants,String.join(", ",translations)));
+        if (translations.size() > 1) variants.setText(getString(R.string.article_variants,
+                String.join(", ",translations.subList(1,translations.size()))));
         addPronunciation(hero.findViewById(R.id.article_word_line),entry.spelling(),entry.language());
         if (view.synthetic()) addDetail(hero.findViewById(R.id.article_hero_content),getString(R.string.dictionary_synthetic));
-        if (!inStudy && entry.senses().size() > 1) {
-            addTextAction(hero.findViewById(R.id.article_hero_content),R.string.article_other_translations,
-                    () -> chooseMeaning(entry,sense,view));
-        }
         rows.addView(hero);
-
-        var metadata = new java.util.ArrayList<>(entry.metadata());
-        if (sense != null) metadata.addAll(sense.metadata());
-        var definitions = metadataValues(metadata,"definition");
-        if (!definitions.isEmpty()) addDetail(addBlock(rows,getString(R.string.article_definition)),
-                String.join("\n\n",definitions));
-
-        var pronunciations = metadataValues(metadata,"ipa","pronunciation");
-        if (!pronunciations.isEmpty()) addTranscriptions(rows,pronunciations);
-
-        String pos = localPartOfSpeech(entry.pos());
-        if (!pos.isEmpty()) addDetail(rows,getString(R.string.article_pos,pos));
-        var levels = metadataValues(metadata,"cefr");
-        if (!levels.isEmpty()) addDetail(rows,getString(R.string.article_level,String.join(" · ",levels)));
-        articleExamples(rows,sense,metadata);
-        var details = articleDetails(entry,sense,metadata);
-        if (!details.isEmpty()) expandable(rows,R.string.article_more,content -> addDetail(content,String.join("\n\n",details)));
         if (!inStudy) {
             var add = addAction(rows,getString(view.added() ? R.string.word_in_vocabulary : R.string.add_word),
                     () -> model.addWord(view,sense));
             add.setEnabled(!view.added());
         }
+        boolean research = view.corpusVersion()!=null && view.corpusVersion().startsWith("research-");
+        var alternatives = entry.senses().stream().filter(other -> other != sense
+                && !ArticleDisplay.translations(other,research).isEmpty()).collect(java.util.stream.Collectors.toList());
+        if (!alternatives.isEmpty()) {
+            expandable(rows,R.string.article_other_translations,content -> {
+                for (var other : alternatives) {
+                    String label = String.join(", ",ArticleDisplay.translations(other,research));
+                    if (inStudy) addDetail(content,label);
+                    else addOutlineAction(content,label,() -> model.select(entry.id(),other.id()));
+                }
+            });
+        }
+
+        var definitions = metadataValues(metadata,"definition");
+        if (!definitions.isEmpty()) addDetail(addBlock(rows,getString(R.string.article_definition)),
+                String.join("\n\n",definitions));
+
+        articleExamples(rows,sense,metadata);
+        var details = articleDetails(entry,sense,metadata);
+        if (!details.isEmpty()) expandable(rows,R.string.article_more,content -> addDetail(content,String.join("\n\n",details)));
+        var levels = metadataValues(metadata,"cefr");
+        if (!levels.isEmpty()) addDetail(rows,getString(R.string.article_level,String.join(" · ",levels)));
         addTextAction(rows,R.string.article_sources,() -> showArticleSources(entry));
         if (sense != null) addTextAction(rows,view.manualKnown() ? R.string.study_unmark_known : R.string.study_mark_known,
                 () -> {
@@ -383,22 +400,30 @@ public final class MainActivity extends AppCompatActivity {
                 });
     }
 
-    private void chooseMeaning(DictionaryRepository.Entry entry,DictionaryRepository.Sense selected,
-                               FoundationViewModel.DictionaryView view) {
-        boolean research = view.corpusVersion()!=null && view.corpusVersion().startsWith("research-");
-        var senses = entry.senses();
-        var labels = senses.stream().map(value -> {
-            String text = String.join(", ",ArticleDisplay.translations(value,research));
-            if (text.isEmpty()) text = getString(R.string.article_no_translation);
-            var definitions = metadataValues(value.metadata(),"definition");
-            if (!definitions.isEmpty()) text += "\n" + definitions.iterator().next();
-            return text;
-        }).toArray(CharSequence[]::new);
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.article_other_translations)
-                .setSingleChoiceItems(labels,senses.indexOf(selected),(dialog,index) -> {
+    private int masteryModeLabel(MasteryDisplay.Mode mode) {
+        return switch (mode) {
+            case OFF -> R.string.mastery_off;
+            case PERSONAL -> R.string.mastery_personal;
+            case ALL -> R.string.mastery_all;
+        };
+    }
+
+    private void chooseMasteryMode() {
+        var modes = MasteryDisplay.Mode.values();
+        var labels = java.util.Arrays.stream(modes).map(mode -> getString(masteryModeLabel(mode))).toArray(String[]::new);
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.mastery_display)
+                .setSingleChoiceItems(labels,model.masteryMode().ordinal(),(dialog,index) -> {
+                    model.setMasteryMode(modes[index]);
                     dialog.dismiss();
-                    if (senses.get(index) != selected) model.select(entry.id(),senses.get(index).id());
                 }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    private void addMasteryRing(LinearLayout row,app.lexiflow.data.MasteryState mastery) {
+        if (mastery == null) return;
+        int size = getResources().getDimensionPixelSize(R.dimen.mastery_ring_size);
+        var params = new LinearLayout.LayoutParams(size,size);
+        params.setMarginStart(getResources().getDimensionPixelSize(R.dimen.space_small));
+        row.addView(new MasteryRing(this,mastery),params);
     }
 
     private static java.util.Set<String> metadataValues(java.util.List<DictionaryRepository.Metadata> metadata,
@@ -605,8 +630,10 @@ public final class MainActivity extends AppCompatActivity {
                 } else addAction(rows,getString(R.string.study_find_word),() -> open(Screen.SEARCH));
                 addPageControls(rows,state);
                 for (var item : state.saved()) {
-                    wordRow(rows,item.spelling,savedTranslation(item),state.sourceLanguages().get(item.entryId),() -> savedMenu(item,state))
-                            .setTag(item.id);
+                    View row = wordRow(rows,item.spelling,savedTranslation(item),state.sourceLanguages().get(item.entryId),
+                            () -> savedMenu(item,state));
+                    row.setTag(item.id);
+                    addMasteryRing(row.findViewById(R.id.result_line),state.mastery().get(item.id));
                 }
             }
             case COLLECTIONS -> {
@@ -698,6 +725,13 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void renderProfile(LinearLayout rows) {
+        var snapshot = model.personalView.getValue();
+        if (snapshot != null && snapshot.screen() == Screen.PROFILE) {
+            var stats = snapshot.statistics();
+            var summary = addBlock(rows,getString(R.string.profile_statistics));
+            addDetail(summary,getString(R.string.progress_stage2_summary,stats.known(),stats.learning()));
+            addDetail(summary,getString(R.string.progress_stage2_completed,stats.completed()));
+        }
         navigationRow(rows,R.drawable.ic_progress,getString(R.string.profile_statistics),"",false,() -> open(Screen.PROGRESS))
                 .setId(R.id.profile_statistics);
         navigationRow(rows,R.drawable.ic_vocabulary,getString(R.string.vocabulary),"",false,() -> open(Screen.VOCABULARY))
@@ -709,26 +743,40 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void renderProgress(LinearLayout rows,TextView heading,TextView body,FoundationViewModel.PersonalView state) {
+        var stats = state.statistics();
         heading.setText(R.string.progress_library);
-        body.setText(getString(R.string.progress_overview,state.savedCount(),state.cards(),state.reviewed()));
-        var activity = addBlock(rows,getString(R.string.progress_week));
-        int maximum = state.activity().stream().mapToInt(FoundationViewModel.ActivityDay::reviews).max().orElse(0);
+        body.setText(getString(R.string.progress_stage2_summary,stats.known(),stats.learning()));
+        addDetail(rows,getString(R.string.progress_stage2_streaks,stats.currentStreak(),stats.bestStreak()));
+        addDetail(rows,getString(R.string.progress_stage2_completed,stats.completed()));
+        var activity = addBlock(rows,getString(R.string.progress_month));
+        int maximum = stats.month().stream().mapToInt(LearningStatistics.Day::answers).max().orElse(0);
         if (maximum == 0) {
-            addDetail(activity,getString(R.string.progress_week_empty));
+            addDetail(activity,getString(R.string.progress_month_empty));
         } else {
-            var dateFormat = java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM",new java.util.Locale("ru"));
-            for (var day : state.activity()) {
-                addDetail(activity,getString(R.string.progress_day,dateFormat.format(day.date()),day.reviews()));
-                var bar = (com.google.android.material.progressindicator.LinearProgressIndicator)getLayoutInflater()
-                        .inflate(R.layout.activity_day,activity,false);
-                bar.setMax(maximum);
-                bar.setProgress(day.reviews());
-                activity.addView(bar);
+            var dateFormat = java.time.format.DateTimeFormatter.ofPattern("d MMM",new java.util.Locale("ru"));
+            var bars = new LinearLayout(this);
+            bars.setGravity(android.view.Gravity.BOTTOM);
+            bars.setBaselineAligned(false);
+            bars.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            int height = getResources().getDimensionPixelSize(R.dimen.activity_chart_height);
+            activity.addView(bars,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,height));
+            for (var day : stats.month()) {
+                var bar = new View(this);
+                bar.setBackgroundColor(getColor(day.answers() == 0 ? R.color.editorial_divider : R.color.burgundy));
+                var params = new LinearLayout.LayoutParams(0,Math.max(2,Math.round(height*(float)day.answers()/maximum)),1f);
+                params.setMarginEnd(1);
+                bars.addView(bar,params);
             }
+            addDetail(activity,getString(R.string.progress_chart_range,dateFormat.format(stats.month().get(0).date()),
+                    dateFormat.format(stats.month().get(29).date())));
+            expandable(activity,R.string.progress_days_detail,content -> {
+                for (var day : stats.month()) if (day.answers()>0) {
+                    addDetail(content,getString(R.string.progress_day,dateFormat.format(day.date()),day.answers()));
+                }
+            });
         }
-        var plan = addBlock(rows,getString(R.string.progress_plan));
-        addDetail(plan,getString(R.string.progress_ready,state.learning().ready));
-        addAction(plan,getString(R.string.study_home),() -> open(Screen.REVIEW));
+        addDetail(rows,getString(R.string.progress_stage2_definition));
+        addAction(rows,getString(R.string.study_home),() -> open(Screen.REVIEW));
     }
 
     private String savedLabel(PersonalDatabase.Saved item) {
@@ -860,6 +908,7 @@ public final class MainActivity extends AppCompatActivity {
         for (var item : state.saved()) {
             View card = wordRow(rows,item.spelling,savedTranslation(item),state.sourceLanguages().get(item.entryId),
                     () -> openSavedFromList(item));
+            addMasteryRing(card.findViewById(R.id.result_line),state.mastery().get(item.id));
             card.setTag(item.id);
             menuIcon(card.findViewById(R.id.result_line),getString(R.string.collection_word_actions,item.spelling),anchor -> {
                 var menu = new androidx.appcompat.widget.PopupMenu(this,anchor);
@@ -1231,7 +1280,7 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (model.screen() == Screen.REVIEW || model.screen() == Screen.PROGRESS
+        if (model.screen() == Screen.REVIEW || model.screen() == Screen.PROGRESS || model.screen() == Screen.PROFILE
                 || model.screen() == Screen.STUDY) model.refreshPersonal();
     }
 

@@ -109,7 +109,7 @@ public class DesignPreviewTest {
             capture(scenario,"07-review-answer");
             onView(withContentDescription(R.string.back)).perform(click());
             NavigationTest.openProfileShortcut(scenario,R.id.profile_statistics);
-            await(scenario,state -> state.screen() == Screen.PROGRESS && state.reviewed() == 1,"preview statistics");
+            await(scenario,state -> state.screen() == Screen.PROGRESS && state.statistics().completed() == 1,"preview statistics");
             capture(scenario,"08-progress");
             onView(withId(R.id.settings)).perform(click());
             NavigationTest.awaitDictionary(scenario);

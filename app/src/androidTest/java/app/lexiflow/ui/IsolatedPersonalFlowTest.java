@@ -127,8 +127,7 @@ public class IsolatedPersonalFlowTest {
             RealResearchFlowTest.awaitQuiz(scenario,QuizSession::saved);
             action(R.string.study_done);
             NavigationTest.openProfileShortcut(scenario,R.id.profile_statistics);
-            await(scenario,state -> state.screen() == Screen.PROGRESS && state.reviewed() == 1
-                    && state.successful() == 1,"reviews counted");
+            await(scenario,state -> state.screen() == Screen.PROGRESS && state.statistics().completed() == 1,"reviews counted");
             capture(scenario,"08-progress");
             onView(withId(R.id.settings)).perform(click());
             NavigationTest.awaitDictionary(scenario);

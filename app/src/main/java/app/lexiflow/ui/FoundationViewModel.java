@@ -8,6 +8,7 @@ import androidx.lifecycle.SavedStateHandle;
 import androidx.lifecycle.ViewModel;
 import app.lexiflow.data.DictionaryRepository;
 import app.lexiflow.data.LocalDictionaryRepository;
+import app.lexiflow.data.MasteryState;
 import app.lexiflow.data.PersonalDatabase;
 import app.lexiflow.data.StudyJournal;
 import app.lexiflow.R;
@@ -26,11 +27,12 @@ public final class FoundationViewModel extends ViewModel {
     private final SavedStateHandle state;
     record DictionaryView(DictionaryRepository.Status status, boolean synthetic,
                           List<DictionaryRepository.Hit> hits, DictionaryRepository.Entry entry, String corpusVersion,
-                          boolean added, boolean manualKnown) {
+                          boolean added, MasteryState mastery, Map<DictionaryRepository.Hit,MasteryState> hitMastery) {
         DictionaryView(DictionaryRepository.Status status,boolean synthetic,List<DictionaryRepository.Hit> hits,
                        DictionaryRepository.Entry entry,String corpusVersion) {
-            this(status,synthetic,hits,entry,corpusVersion,false,false);
+            this(status,synthetic,hits,entry,corpusVersion,false,null,Collections.emptyMap());
         }
+        boolean manualKnown() { return mastery != null && mastery.manual(); }
     }
     private LocalDictionaryRepository dictionary;
     private PersonalDatabase personal;
@@ -49,10 +51,8 @@ public final class FoundationViewModel extends ViewModel {
     record PersonalView(Screen screen,long collection,int page,int rowCount,int savedCount,
                         boolean notesOnly,String savedQuery,boolean alphabetical,
                         List<PersonalDatabase.Saved> saved, Map<String,String> sourceLanguages, List<PersonalDatabase.Collection> collections,
-                        int cards,int due,int reviewed,int successful,
-                        PersonalDatabase.LearningCounts learning,List<ActivityDay> activity,
+                        PersonalDatabase.LearningCounts learning,LearningStatistics statistics,Map<Long,MasteryState> mastery,
                         List<PersonalDatabase.Saved> collectionCandidates,Map<Long,Integer> collectionCounts) {}
-    record ActivityDay(LocalDate date,int reviews) {}
     final MutableLiveData<PersonalView> personalView = new MutableLiveData<>();
     final MutableLiveData<Boolean> personalError = new MutableLiveData<>();
     final MutableLiveData<Integer> notice = new MutableLiveData<>();
@@ -125,11 +125,12 @@ public final class FoundationViewModel extends ViewModel {
             finishQuiz();
             return;
         }
-        if (screen == Screen.STUDY_PREP || screen == Screen.PROFILE) return;
+        if (screen == Screen.STUDY_PREP) return;
         if (screen != Screen.SEARCH && screen != Screen.ENTRY && screen != Screen.SETTINGS) {
             refreshPersonal();
             return;
         }
+        boolean showSearchMastery = masteryMode() == MasteryDisplay.Mode.ALL;
         dictionaryView.setValue(new DictionaryView(DictionaryRepository.Status.LOADING,false,Collections.emptyList(),null,null));
         scheduled = () -> worker.execute(() -> {
             if (current != request) return;
@@ -140,10 +141,14 @@ public final class FoundationViewModel extends ViewModel {
                 DictionaryRepository.Entry entry = screen == Screen.ENTRY && entryId != null ? dictionary.entry(entryId) : null;
                 var sense = entry == null ? null : ArticleDisplay.selectedSense(entry,senseId);
                 boolean added = entry != null && isAdded(personal.library(),entry,sense);
-                boolean manual = sense != null && personal.study().mastery(
-                        personal.library().savedId(entry.id(),sense.id())).manual();
+                var hitMastery = new java.util.HashMap<DictionaryRepository.Hit,MasteryState>();
+                if (showSearchMastery) for (var hit : hits) {
+                    if (hit.senseId() == null || hit.senseId().isEmpty()) continue;
+                    var mastery = savedMastery(hit.entryId(),hit.senseId());
+                    hitMastery.put(hit,mastery == null ? MasteryState.EMPTY : mastery);
+                }
                 result = new DictionaryView(dictionary.status(),dictionary.isSynthetic(),hits,entry,
-                        dictionary.corpusVersion(),added,manual);
+                        dictionary.corpusVersion(),added,sense == null ? null : savedMastery(entry.id(),sense.id()),hitMastery);
             } catch (RuntimeException failure) {
                 result = new DictionaryView(DictionaryRepository.Status.ERROR,false,Collections.emptyList(),null,null);
             }
@@ -154,6 +159,20 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     boolean reverse() { return Boolean.TRUE.equals(state.get("reverse")); }
+    MasteryDisplay.Mode masteryMode() {
+        if (preferences == null) return MasteryDisplay.Mode.PERSONAL;
+        return MasteryDisplay.Mode.valueOf(preferences.getString("masteryDisplay",MasteryDisplay.Mode.PERSONAL.name()));
+    }
+
+    void setMasteryMode(MasteryDisplay.Mode mode) {
+        preferences.edit().putString("masteryDisplay",mode.name()).apply();
+        refresh(false);
+    }
+
+    private MasteryState savedMastery(String entryId,String senseId) {
+        long saved = personal.library().savedId(entryId,senseId);
+        return saved == 0 ? null : personal.study().mastery(saved);
+    }
     void toggleDirection() { state.set("reverse", !reverse()); setSearchScroll(0); refresh(false); }
     int searchScroll() { Integer scroll = state.get("searchScroll"); return scroll == null ? 0 : scroll; }
     void setSearchScroll(int scroll) { state.set("searchScroll",scroll); }
@@ -173,6 +192,7 @@ public final class FoundationViewModel extends ViewModel {
         int requestedPage = personalPage(target);
         boolean notesOnly = target == Screen.VOCABULARY && notesOnly();
         boolean alphabetical = target == Screen.VOCABULARY && alphabetical();
+        boolean showMastery = masteryMode().shows(true);
         String savedQuery = target == Screen.VOCABULARY ? savedQuery() : "";
         worker.execute(() -> {
             try {
@@ -195,16 +215,16 @@ public final class FoundationViewModel extends ViewModel {
                         : target == Screen.COLLECTIONS && collection != 0
                         ? library.collectionPage(collection,PERSONAL_PAGE_SIZE,offset) : Collections.emptyList();
                 var entryIds = saved.stream().map(row -> row.entryId).collect(java.util.stream.Collectors.toSet());
+                var mastery = new java.util.HashMap<Long,MasteryState>();
+                if (showMastery) for (var row : saved) {
+                    if (!row.senseId.isEmpty()) mastery.put(row.id,personal.study().mastery(row.id));
+                }
                 var snapshot = new PersonalView(target,collection,page,rowCount,savedCount,notesOnly,savedQuery,alphabetical,saved,
                         dictionary.sourceLanguages(entryIds),
                         target == Screen.VOCABULARY || target == Screen.COLLECTIONS || target == Screen.PROGRESS || target == Screen.REVIEW
                                 ? library.collections() : Collections.emptyList(),
-                        target == Screen.PROGRESS ? library.cardCount() : 0,
-                        target == Screen.PROGRESS ? library.dueCount(now) : 0,
-                        target == Screen.PROGRESS ? library.reviewCount() : 0,
-                        target == Screen.PROGRESS ? library.successCount() : 0,
-                        target == Screen.REVIEW || target == Screen.PROGRESS ? library.learningCounts(now) : null,
-                        target == Screen.PROGRESS ? activity(library,now) : Collections.emptyList(),
+                        target == Screen.REVIEW ? library.learningCounts(now) : null,
+                        target == Screen.PROGRESS || target == Screen.PROFILE ? statistics(now) : null,mastery,
                         target == Screen.COLLECTIONS && collection != 0
                                 ? library.recentOutsideCollection(collection,PERSONAL_PAGE_SIZE) : Collections.emptyList(),
                         target == Screen.COLLECTIONS && collection == 0 ? collectionCounts(library) : Collections.emptyMap());
@@ -230,24 +250,13 @@ public final class FoundationViewModel extends ViewModel {
         return counts;
     }
 
-    private static List<ActivityDay> activity(PersonalDatabase.Library library,long now) {
-        ZoneId zone = ZoneId.systemDefault();
-        LocalDate last = Instant.ofEpochMilli(now).atZone(zone).toLocalDate();
-        LocalDate first = last.minusDays(6);
-        long end = last.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
-        var times = library.reviewTimes(first.atStartOfDay(zone).toInstant().toEpochMilli(),end);
-        return activityDays(first,zone,times);
-    }
-
-    static List<ActivityDay> activityDays(LocalDate first,ZoneId zone,List<Long> timestamps) {
-        var counts = new int[7];
-        for (long timestamp : timestamps) {
-            long index = java.time.temporal.ChronoUnit.DAYS.between(first,Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate());
-            if (index >= 0 && index < counts.length) counts[(int)index]++;
-        }
-        var days = new java.util.ArrayList<ActivityDay>();
-        for (int i = 0; i < counts.length; i++) days.add(new ActivityDay(first.plusDays(i),counts[i]));
-        return days;
+    private LearningStatistics statistics(long now) {
+        var today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate();
+        return personal.runInTransaction(() -> {
+            var journal = personal.study();
+            return LearningStatistics.summarize(journal.knownLemmaCount(null),journal.learningLemmaCount(),
+                    journal.activityDays("0001-01-01","9999-12-31",null),today);
+        });
     }
 
     private static boolean isAdded(PersonalDatabase.Library library,DictionaryRepository.Entry entry,
@@ -268,10 +277,11 @@ public final class FoundationViewModel extends ViewModel {
                     if (hasAnswer) library.learn(item,System.currentTimeMillis());
                     else library.save(item);
                 }
+                var mastery = sense == null ? null : savedMastery(entry.id(),sense.id());
                 main.post(() -> {
                     if (disposed || screen() != Screen.ENTRY || view != dictionaryView.getValue()) return;
                     dictionaryView.setValue(new DictionaryView(view.status(),view.synthetic(),view.hits(),
-                            entry,view.corpusVersion(),true,view.manualKnown()));
+                            entry,view.corpusVersion(),true,mastery,Collections.emptyMap()));
                     notice.setValue(hasAnswer ? R.string.word_added_for_study : R.string.saved_notice);
                 });
             } catch (RuntimeException failure) {
@@ -287,12 +297,13 @@ public final class FoundationViewModel extends ViewModel {
                 boolean marked = !view.manualKnown();
                 personal.setManualKnown(savedItem(view.entry(),sense), dictionary, "en", marked, System.currentTimeMillis());
                 long savedId = personal.library().savedId(view.entry().id(),sense.id());
+                var mastery = personal.study().mastery(savedId);
                 main.post(() -> {
                     if (disposed) return;
                     if (marked) excludeUnanswered(savedId);
                     if (screen() == Screen.ENTRY && view == dictionaryView.getValue()) {
                         dictionaryView.setValue(new DictionaryView(view.status(),view.synthetic(),view.hits(),
-                                view.entry(),view.corpusVersion(),view.added(),marked));
+                                view.entry(),view.corpusVersion(),view.added(),mastery,Collections.emptyMap()));
                     }
                 });
             } catch (RuntimeException failure) {
@@ -502,8 +513,10 @@ public final class FoundationViewModel extends ViewModel {
     private DictionaryView loadAnswerArticle(QuizSession.Word word) {
         try {
             var entry = dictionary.entry(word.entryId());
+            var sense = entry == null ? null : ArticleDisplay.selectedSense(entry,word.senseId());
             return entry == null ? null : new DictionaryView(dictionary.status(),dictionary.isSynthetic(),
-                    Collections.emptyList(),entry,dictionary.corpusVersion(),true,personal.study().mastery(word.saved()).manual());
+                    Collections.emptyList(),entry,dictionary.corpusVersion(),true,
+                    sense == null ? null : savedMastery(entry.id(),sense.id()),Collections.emptyMap());
         } catch (RuntimeException failure) {
             android.util.Log.w("LexiFlowStudy","Could not load answer article",failure);
             return null;
@@ -524,6 +537,7 @@ public final class FoundationViewModel extends ViewModel {
                 boolean marked = !article.manualKnown();
                 personal.setManualKnown(savedItem(article.entry(),sense),dictionary,"en",marked,System.currentTimeMillis());
                 long markedId = personal.library().savedId(article.entry().id(),sense.id());
+                var mastery = personal.study().mastery(markedId);
                 main.post(() -> {
                     markingStudyKnown = false;
                     if (disposed || quiz != quiz()) return;
@@ -536,7 +550,7 @@ public final class FoundationViewModel extends ViewModel {
                         return;
                     }
                     answerArticle = new DictionaryView(article.status(),article.synthetic(),article.hits(),
-                            article.entry(),article.corpusVersion(),true,marked);
+                            article.entry(),article.corpusVersion(),true,mastery,Collections.emptyMap());
                     quizUpdated.setValue(true);
                 });
             } catch (RuntimeException failure) {

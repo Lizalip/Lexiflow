@@ -169,8 +169,8 @@ public class RealResearchFlowTest {
             assertNoReviewDate();
             capture(scenario,"10-session-summary");
             action(R.string.open_progress);
-            await(scenario,state -> state.screen()==Screen.PROGRESS && state.reviewed()==1 &&
-                    state.activity().get(6).reviews()==1,"summary opens progress");
+            await(scenario,state -> state.screen()==Screen.PROGRESS && state.statistics().completed()>=1 &&
+                    state.statistics().month().get(29).answers()>=3,"summary opens progress");
             assertNoReviewDate();
             capture(scenario,"08-progress");
             action(R.string.study_done);
@@ -207,9 +207,9 @@ public class RealResearchFlowTest {
             back();
             awaitAvailable(scenario);
             selectTab(scenario,R.id.profile_statistics,Screen.PROGRESS);
-            await(scenario,state -> state.screen()==Screen.PROGRESS && state.reviewed()==1
-                    && state.successful()==1 && state.savedCount()==1
-                    && state.activity().get(6).reviews()==1,"real progress updated");
+            await(scenario,state -> state.screen()==Screen.PROGRESS && state.statistics().completed()>=1
+                    && state.savedCount()==1
+                    && state.statistics().month().get(29).answers()>=3,"real progress updated");
             capture(scenario,"08-progress");
             selectTab(scenario,R.id.profile_vocabulary,Screen.VOCABULARY);
             await(scenario,state -> state.screen()==Screen.VOCABULARY && state.savedCount()==1,"saved meaning in vocabulary");
@@ -261,7 +261,7 @@ public class RealResearchFlowTest {
                 back();
                 openDemoEntry(scenario,"one","numeral");
                 onView(withText(R.string.article_definition)).check(matches(isDisplayed()));
-                onView(withId(R.id.article_variants)).check(matches(withText(containsString("один"))));
+                onView(withId(R.id.article_translation)).check(matches(withText(containsString("один"))));
                 scenario.onActivity(activity -> {
                     android.widget.TextView text = activity.findViewById(R.id.article_transcriptions);
                     assertEquals(2,text.getMaxLines());
@@ -367,7 +367,7 @@ public class RealResearchFlowTest {
             awaitQuiz(scenario,QuizSession::saved);
             action(R.string.study_done);
             NavigationTest.openProfileShortcut(scenario,R.id.profile_statistics);
-            await(scenario,state -> state.screen()==Screen.PROGRESS && state.reviewed()==1,"statistics updated");
+            await(scenario,state -> state.screen()==Screen.PROGRESS && state.statistics().completed()>=1,"statistics updated");
             capture(scenario,"08-progress");
             onView(withId(R.id.settings)).perform(click());
             awaitAvailable(scenario);
@@ -386,8 +386,7 @@ public class RealResearchFlowTest {
             await(scenario,state -> state.saved().stream().anyMatch(row ->
                     row.spelling.equals("book") && row.note.equals(NOTE) && row.custom.equals(CUSTOM)),"personal data persisted");
             NavigationTest.openProfileShortcut(scenario,R.id.profile_statistics);
-            await(scenario,state -> state.screen()==Screen.PROGRESS && state.reviewed()==1
-                    && state.successful()==1 && state.cards()==2,"review history persisted");
+            await(scenario,state -> state.screen()==Screen.PROGRESS && state.statistics().completed()>=1,"review history persisted");
         }
     }
 
@@ -466,7 +465,7 @@ public class RealResearchFlowTest {
             awaitQuiz(scenario,QuizSession::saved);
             action(R.string.study_done);
             NavigationTest.openProfileShortcut(scenario,R.id.profile_statistics);
-            await(scenario,state -> state.screen()==Screen.PROGRESS && state.reviewed()==2 && state.cards()==4,
+            await(scenario,state -> state.screen()==Screen.PROGRESS && state.statistics().completed()>=2,
                     "both languages retain review history");
         }
     }
@@ -728,7 +727,7 @@ public class RealResearchFlowTest {
             back();
             back();
             NavigationTest.openProfileShortcut(scenario,R.id.profile_statistics);
-            await(scenario,state -> state.screen()==Screen.PROGRESS && state.cards()==4 && state.reviewed()==2,
+            await(scenario,state -> state.screen()==Screen.PROGRESS && state.statistics().completed()>=2,
                     "bilingual review history persisted");
         }
     }

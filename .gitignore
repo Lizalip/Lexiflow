@@ -34,6 +34,7 @@ research/data/interim/
 .gradle/
 **/build/
 /artifacts/stage2-p4a/*.apk
+/artifacts/stage2-p4b/*.apk
 local.properties
 .idea/
 *.iml

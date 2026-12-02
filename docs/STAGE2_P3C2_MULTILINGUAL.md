@@ -64,3 +64,5 @@
 |---|---|---:|---|
 | `LexiFlow-P3C2-languagecheck.apk` | `app.lexiflow.languagecheck` | 78 836 129 | `bf038ac9ea1e8c8b56e1fcbb75b5595de38b778e85d08ffe16b03a5bf8e2ad11` |
 | `LexiFlow-P3C2-languagecheck-test.apk` | `app.lexiflow.languagecheck.test` | 1 776 451 | `739624d308333ebbac55ab655ce23193412a3ab5e37b4d815c818aaa5e64d86b` |
+
+Обновление P3C3. Эти же APK успешно установлены на Xiaomi 2502FRA65G с сохранением данных. Прошли все 22 инструментальных теста, включая исправленный DE-тест P3C1. [Результаты повторного прогона](STAGE2_P3C3_MULTILINGUAL_QA.md)

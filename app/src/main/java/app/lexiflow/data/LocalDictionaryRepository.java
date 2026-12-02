@@ -84,9 +84,12 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
     public synchronized String corpusVersion() { return manifest == null ? null : manifest.version(); }
 
     public static boolean isResearchProfile(Context context) {
-        String packageName = context.getPackageName();
-        return ("app.lexiflow.research".equals(packageName) || "app.lexiflow.researchcheck".equals(packageName))
-                && (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        return edition(context).researchDictionary();
+    }
+
+    public static AppEdition edition(Context context) {
+        return AppEdition.fromPackage(context.getPackageName(),
+                (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
     }
 
     public synchronized void load() {

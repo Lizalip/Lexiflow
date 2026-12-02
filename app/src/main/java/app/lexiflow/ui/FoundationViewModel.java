@@ -7,6 +7,7 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.SavedStateHandle;
 import androidx.lifecycle.ViewModel;
 import app.lexiflow.data.DictionaryRepository;
+import app.lexiflow.data.AppEdition;
 import app.lexiflow.data.LocalDictionaryRepository;
 import app.lexiflow.data.MasteryState;
 import app.lexiflow.data.PersonalDatabase;
@@ -65,6 +66,7 @@ public final class FoundationViewModel extends ViewModel {
     private boolean recordingAnswer;
     private boolean markingStudyKnown;
     private boolean studyDemo;
+    private AppEdition edition = AppEdition.STANDARD;
     private boolean startingStudy;
     private boolean copyingCurated;
     private int preparationGeneration;
@@ -95,7 +97,8 @@ public final class FoundationViewModel extends ViewModel {
         }));
         personal = PersonalDatabase.open(context);
         preferences = context.getApplicationContext().getSharedPreferences("lexiflow-learning",Context.MODE_PRIVATE);
-        studyDemo = LocalDictionaryRepository.isResearchProfile(context);
+        edition = LocalDictionaryRepository.edition(context);
+        studyDemo = edition.mockEntitlements();
         main = new Handler(Looper.getMainLooper());
         worker = Executors.newSingleThreadExecutor();
         var restored = quiz();
@@ -396,6 +399,20 @@ public final class FoundationViewModel extends ViewModel {
     QuizSession preparedQuiz() { return preparedQuiz; }
     boolean preparingStudy() { return preparingStudy || startingStudy; }
     boolean studyDemo() { return studyDemo; }
+    AppEdition edition() { return edition; }
+
+    boolean demoEditionChosen() { return preferences.getBoolean("demoEditionChosen",false); }
+
+    boolean demoTeacher() {
+        return edition == AppEdition.DEMO && studySettings().premium()
+                && preferences.getBoolean("demoTeacher",false);
+    }
+
+    void chooseDemoEdition(boolean premium,boolean teacher) {
+        if (edition != AppEdition.DEMO) return;
+        preferences.edit().putBoolean("demoEditionChosen",true)
+                .putBoolean("quizDemoPremium",premium).putBoolean("demoTeacher",premium && teacher).apply();
+    }
 
     StudySettings studySettings() {
         if (!studyDemo || !preferences.getBoolean("quizDemoPremium",false)) return StudySettings.FREE;

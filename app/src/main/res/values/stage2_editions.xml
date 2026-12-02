@@ -1,0 +1,17 @@
+<resources>
+    <string name="demo_edition_title">Демонстрационный режим</string>
+    <string name="demo_edition_description">Выберите локальный режим для показа. Premium в этой сборке бесплатен, регистрации и списания нет.</string>
+    <string name="demo_choose_free">Free</string>
+    <string name="demo_choose_premium">Demo Premium</string>
+    <string name="demo_choose_role">Роль для демонстрации</string>
+    <string name="demo_mode_free">Демонстрационный Free</string>
+    <string name="demo_mode_student">Demo Premium · Ученик</string>
+    <string name="demo_mode_teacher">Demo Premium · Преподаватель. Роль сохранена локально.</string>
+    <string name="demo_change_mode">Изменить режим показа</string>
+    <string name="guest_edition_title">Гостевой доступ</string>
+    <string name="guest_edition_description">Режим Free. Словарь и обучение доступны без аккаунта.</string>
+    <string-array name="demo_roles">
+        <item>Ученик</item>
+        <item>Преподаватель</item>
+    </string-array>
+</resources>

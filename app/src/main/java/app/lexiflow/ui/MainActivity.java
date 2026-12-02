@@ -18,6 +18,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
 import app.lexiflow.R;
+import app.lexiflow.data.AppEdition;
 import app.lexiflow.data.DictionaryRepository;
 import app.lexiflow.data.LocalDictionaryRepository;
 import app.lexiflow.data.PersonalDatabase;
@@ -151,6 +152,23 @@ public final class MainActivity extends AppCompatActivity {
         });
         render();
         model.refresh(false);
+        if (model.edition() == AppEdition.DEMO && !model.demoEditionChosen()) chooseDemoEdition();
+    }
+
+    private void chooseDemoEdition() {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.demo_edition_title)
+                .setMessage(R.string.demo_edition_description)
+                .setNegativeButton(R.string.demo_choose_free,(dialog,which) -> applyDemoEdition(false,false))
+                .setPositiveButton(R.string.demo_choose_premium,(dialog,which) ->
+                        new MaterialAlertDialogBuilder(this).setTitle(R.string.demo_choose_role)
+                                .setItems(R.array.demo_roles,(roleDialog,role) -> applyDemoEdition(true,role == 1))
+                                .setCancelable(false).show())
+                .setCancelable(false).show();
+    }
+
+    private void applyDemoEdition(boolean premium,boolean teacher) {
+        model.chooseDemoEdition(premium,teacher);
+        render();
     }
 
     private void open(Screen screen) {
@@ -862,6 +880,16 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void renderProfile(LinearLayout rows) {
+        if (model.edition() == AppEdition.DEMO) {
+            var profile = addBlock(rows,getString(R.string.demo_edition_title));
+            int mode = model.demoTeacher() ? R.string.demo_mode_teacher
+                    : model.studySettings().premium() ? R.string.demo_mode_student : R.string.demo_mode_free;
+            addDetail(profile,getString(mode));
+            addOutlineAction(profile,getString(R.string.demo_change_mode),this::chooseDemoEdition);
+        } else if (model.edition() == AppEdition.GUEST) {
+            var profile = addBlock(rows,getString(R.string.guest_edition_title));
+            addDetail(profile,getString(R.string.guest_edition_description));
+        }
         var snapshot = model.personalView.getValue();
         if (snapshot != null && snapshot.screen() == Screen.PROFILE) {
             var stats = snapshot.statistics();

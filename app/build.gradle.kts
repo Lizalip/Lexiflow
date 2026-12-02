@@ -4,6 +4,10 @@ val isolatedRuntimeCheck = providers.gradleProperty("lexiflow.isolatedRuntimeChe
 val researchProfile = providers.gradleProperty("lexiflow.research").orNull == "true"
 val researchCheck = providers.gradleProperty("lexiflow.researchCheck").orNull == "true"
 val researchDictionary = providers.gradleProperty("lexiflow.researchDictionary").orNull
+val stage2Edition = providers.gradleProperty("lexiflow.stage2Edition").orNull
+require(stage2Edition == null || (researchProfile && !researchCheck && stage2Edition in setOf("demo", "guest"))) {
+    "Stage 2 edition must be demo or guest and use a separate research build"
+}
 require(!researchProfile || !isolatedRuntimeCheck) { "Research and runtimecheck profiles are separate" }
 require(researchProfile || (!researchCheck && researchDictionary == null)) {
     "Research options require an explicit research profile"
@@ -36,7 +40,10 @@ if (releaseDictionary != null) {
 if (isolatedRuntimeCheck) {
     layout.buildDirectory.set(rootProject.layout.projectDirectory.dir(".gradle/runtimecheck-build/app"))
 } else if (researchProfile) {
-    val output = if (researchCheck) "researchcheck-build" else "research-build"
+    val output = when (stage2Edition) {
+        "demo", "guest" -> "stage2-$stage2Edition-build"
+        else -> if (researchCheck) "researchcheck-build" else "research-build"
+    }
     layout.buildDirectory.set(rootProject.layout.projectDirectory.dir(".gradle/$output/app"))
 }
 
@@ -65,8 +72,17 @@ android {
     }
     val debug = sourceSets.getByName("debug")
     if (researchProfile) {
-        buildTypes.getByName("debug").applicationIdSuffix = if (researchCheck) ".researchcheck" else ".research"
-        debug.res.srcDir("src/researchProfile/res")
+        val suffix = when (stage2Edition) {
+            "demo" -> ".stage2demo"
+            "guest" -> ".stage2guest"
+            else -> if (researchCheck) ".researchcheck" else ".research"
+        }
+        buildTypes.getByName("debug").applicationIdSuffix = suffix
+        debug.res.srcDir(when (stage2Edition) {
+            "demo" -> "src/stage2Demo/res"
+            "guest" -> "src/stage2Guest/res"
+            else -> "src/researchProfile/res"
+        })
         val expectedPair = setOf("manifest.json", "dictionary.sqlite")
         val dictionary = rootProject.file(researchDictionary
             ?: "research/data/processed/research-app/dictionary-research")

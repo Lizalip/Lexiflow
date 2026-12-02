@@ -99,3 +99,7 @@ Guest поддерживает переход в настроенного бот
 Финальные Demo и Guest прошли `assembleDebug`, `testDebugUnitTest`, `lintDebug`, `assembleDebugAndroidTest` и `verifyResearchDictionary`. В каждом варианте 54 JVM-теста, 0 ошибок и 64 предупреждения Lint. Подписи и два package ID проверены Android SDK. Хэши базы и manifest внутри каждого APK совпали с эталоном. Android-устройство осталось в `unauthorized`, готового AVD не обнаружено. Тестовые APK собраны, инструментальных и ручных результатов за сеанс нет.
 
 Финальные файлы находятся в `artifacts/stage2-marathon/final`. [Итоговый отчёт](STAGE2_AUTONOMOUS_RUN_REPORT.md)
+
+### После сеанса · P3B1
+
+Немецкая выборка перенесена в отдельную исследовательскую SQLite v4 с сохранением строк EN/RU. Подготовлены локальный валидатор, тексты лицензии и редакторская выборка. Samsung SM-X516B авторизован и прошёл 15 инструментальных тестов EN/RU. Статус DE — ожидание лингвистической проверки. [Отчёт P3B1](STAGE2_P3B1_GERMAN_ADMISSION.md)

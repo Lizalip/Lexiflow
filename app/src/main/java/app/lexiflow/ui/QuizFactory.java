@@ -16,7 +16,12 @@ import java.util.Random;
 
 final class QuizFactory {
     /** Input supplied only after a cue and, where present, the example span and attribution are reviewed. */
-    record ReviewedCue(String cue,String example,int start,int end,String attribution,List<String> contextWrong) {}
+    record ReviewedCue(String cue,String example,int start,int end,String attribution,List<String> contextWrong,
+                       boolean written) {
+        ReviewedCue(String cue,String example,int start,int end,String attribution,List<String> contextWrong) {
+            this(cue,example,start,end,attribution,contextWrong,true);
+        }
+    }
 
     private QuizFactory() {}
 
@@ -98,7 +103,7 @@ final class QuizFactory {
         var result = new ArrayList<QuizSession.Question>();
         if (reviewed == null || reviewed.cue().trim().isEmpty()
                 || reveals(reviewed.cue(),spelling) || reveals(translation,spelling)) return result;
-        if (settings.includes(Kind.WRITTEN_TRANSLATION)) {
+        if (reviewed.written() && settings.includes(Kind.WRITTEN_TRANSLATION)) {
             result.add(question(word,Kind.WRITTEN_TRANSLATION,translation,spelling,
                     Collections.emptyList(),reviewed.cue(),""));
         }
@@ -203,7 +208,7 @@ final class QuizFactory {
         return new String(letters,0,letters.length);
     }
 
-    private static String contextPrompt(ReviewedCue reviewed,String spelling) {
+    static String contextPrompt(ReviewedCue reviewed,String spelling) {
         if (reviewed.example().isEmpty() || reviewed.attribution().trim().isEmpty()) return null;
         String text = reviewed.example();
         int size = text.codePointCount(0,text.length());

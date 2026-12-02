@@ -82,6 +82,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
     }
     public boolean isSynthetic() { return manifest != null && manifest.version().startsWith("synthetic-"); }
     public synchronized String corpusVersion() { return manifest == null ? null : manifest.version(); }
+    public synchronized String corpusManifestSha256() { return openManifestDigest; }
 
     public static boolean isResearchProfile(Context context) {
         return edition(context).researchDictionary();

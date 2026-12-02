@@ -38,6 +38,7 @@ public final class FoundationViewModel extends ViewModel {
     private LocalDictionaryRepository dictionary;
     private PersonalDatabase personal;
     private android.content.SharedPreferences preferences;
+    private android.content.res.AssetManager assets;
     private Handler main;
     private ExecutorService worker;
     private Runnable scheduled;
@@ -97,6 +98,7 @@ public final class FoundationViewModel extends ViewModel {
         }));
         personal = PersonalDatabase.open(context);
         preferences = context.getApplicationContext().getSharedPreferences("lexiflow-learning",Context.MODE_PRIVATE);
+        assets = context.getApplicationContext().getAssets();
         edition = LocalDictionaryRepository.edition(context);
         studyDemo = edition.mockEntitlements();
         main = new Handler(Looper.getMainLooper());
@@ -377,7 +379,8 @@ public final class FoundationViewModel extends ViewModel {
                 dictionary.load();
                 var eligible = lookup.apply(personal.library(),System.currentTimeMillis());
                 // The accepted package has no reviewed R05 cues or marked context spans.
-                var draft = QuizFactory.create(dictionary,eligible,settings,Collections.emptyMap(),new java.util.Random());
+                var reviewed = ReviewedCueCatalog.load(assets,dictionary);
+                var draft = QuizFactory.create(dictionary,eligible,settings,reviewed,new java.util.Random());
                 main.post(() -> {
                     if (disposed || generation != preparationGeneration) return;
                     preparingStudy = false;

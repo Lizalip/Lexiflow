@@ -46,6 +46,7 @@ public final class FoundationViewModel extends ViewModel {
     final MutableLiveData<DictionaryView> dictionaryView = new MutableLiveData<>();
     final MutableLiveData<List<PersonalDatabase.Collection>> homeCollections = new MutableLiveData<>();
     final MutableLiveData<LearningRanks.Summary> homeRanks = new MutableLiveData<>();
+    final MutableLiveData<List<CuratedCollections.Collection>> curatedCollections = new MutableLiveData<>();
     final MutableLiveData<LocalDictionaryRepository.ActivationStage> activation = new MutableLiveData<>();
     static final int PERSONAL_PAGE_SIZE = 50;
     static final int STUDY_ALL = 0, STUDY_NEW = 1, STUDY_DUE = 2;
@@ -65,6 +66,7 @@ public final class FoundationViewModel extends ViewModel {
     private boolean markingStudyKnown;
     private boolean studyDemo;
     private boolean startingStudy;
+    private boolean copyingCurated;
     private int preparationGeneration;
     private Screen preparationOrigin;
     private QuizSession preparedQuiz;
@@ -127,6 +129,9 @@ public final class FoundationViewModel extends ViewModel {
             return;
         }
         if (screen == Screen.STUDY_PREP) return;
+        if (screen == Screen.GUIDES) return;
+        if (screen == Screen.CURATED || screen == Screen.COLLECTIONS) refreshCuratedCollections();
+        if (screen == Screen.CURATED) return;
         if (screen != Screen.SEARCH && screen != Screen.ENTRY && screen != Screen.SETTINGS) {
             refreshPersonal();
             return;
@@ -138,6 +143,7 @@ public final class FoundationViewModel extends ViewModel {
             DictionaryView result;
             try {
                 dictionary.load();
+                if (screen == Screen.SEARCH && text.trim().isEmpty()) refreshCuratedCollections();
                 List<DictionaryRepository.Hit> hits = screen == Screen.SEARCH ? dictionary.search(text,reverse) : Collections.emptyList();
                 DictionaryRepository.Entry entry = screen == Screen.ENTRY && entryId != null ? dictionary.entry(entryId) : null;
                 var sense = entry == null ? null : ArticleDisplay.selectedSense(entry,senseId);
@@ -717,6 +723,81 @@ public final class FoundationViewModel extends ViewModel {
         state.set(pageKey(Screen.COLLECTIONS),0);
     }
 
+    void openCurated(int topic) {
+        state.set("curatedTopic",topic);
+        open(Screen.CURATED);
+    }
+
+    int curatedTopic() {
+        Integer topic = state.get("curatedTopic");
+        return topic == null ? 0 : topic;
+    }
+
+    void selectGuide(int guide) { state.set("guide",guide); }
+
+    int selectedGuide() {
+        Integer guide = state.get("guide");
+        return guide == null ? 0 : guide;
+    }
+
+    private void refreshCuratedCollections() {
+        worker.execute(() -> {
+            try {
+                if (curatedCollections.getValue() != null || disposed) return;
+                dictionary.load();
+                if (dictionary.status() != DictionaryRepository.Status.AVAILABLE) return;
+                var topics = CuratedCollections.load(dictionary);
+                main.post(() -> { if (!disposed) curatedCollections.setValue(topics); });
+            } catch (RuntimeException failure) {
+                android.util.Log.w("LexiFlowDictionary","Could not resolve curated collections",failure);
+            }
+        });
+    }
+
+    void copyCurated(CuratedCollections.Collection source,String name) {
+        if (copyingCurated || screen() != Screen.CURATED) return;
+        copyingCurated = true;
+        worker.execute(() -> {
+            try {
+                long id = personal.runInTransaction(() -> {
+                    var library = personal.library();
+                    var names = library.collections().stream().map(existing -> existing.name)
+                            .collect(java.util.stream.Collectors.toSet());
+                    var collection = new PersonalDatabase.Collection();
+                    collection.name = name;
+                    for (int copy=2;names.contains(collection.name);copy++) {
+                        collection.name = name + " (" + copy + ")";
+                    }
+                    long collectionId = library.create(collection);
+                    if (collectionId <= 0) throw new IllegalStateException("Could not create collection");
+                    long now = System.currentTimeMillis();
+                    for (var word : source.words()) {
+                        var item = savedItem(word.entry(),word.sense());
+                        long savedId = library.savedId(item.entryId,item.senseId);
+                        if (savedId <= 0) savedId = library.learn(item,now);
+                        var membership = new PersonalDatabase.Member();
+                        membership.collectionId = collectionId;
+                        membership.savedId = savedId;
+                        if (library.addMember(membership) <= 0) throw new IllegalStateException("Could not add word");
+                    }
+                    return collectionId;
+                });
+                main.post(() -> {
+                    copyingCurated = false;
+                    if (disposed || screen() != Screen.CURATED) return;
+                    setCollection(id);
+                    show(Screen.COLLECTIONS);
+                    studyNavigation.setValue(true);
+                });
+            } catch (RuntimeException failure) {
+                main.post(() -> {
+                    copyingCurated = false;
+                    if (!disposed) personalError.setValue(true);
+                });
+            }
+        });
+    }
+
     private static String pageKey(Screen screen) { return "personalPage." + screen.name(); }
 
     private int personalPage(Screen screen) {
@@ -825,7 +906,7 @@ public final class FoundationViewModel extends ViewModel {
     void open(Screen next) {
         Screen current = screen();
         if (next != current && (next == Screen.SETTINGS || next == Screen.VOCABULARY
-                || next == Screen.COLLECTIONS || next == Screen.PROGRESS)) {
+                || next == Screen.COLLECTIONS || next == Screen.PROGRESS || next == Screen.CURATED)) {
             state.set("origin." + next.name(), current.name());
         }
         show(next);
@@ -860,6 +941,10 @@ public final class FoundationViewModel extends ViewModel {
 
     void back() {
         Screen current = screen();
+        if (current == Screen.GUIDES && selectedGuide() != 0) {
+            selectGuide(0);
+            return;
+        }
         if (current == Screen.STUDY_PREP) {
             show(preparationOrigin == null ? Screen.REVIEW : preparationOrigin);
             return;

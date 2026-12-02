@@ -11,6 +11,8 @@ enum Screen {
     STUDY(R.string.study_session, R.string.study_loading, R.string.study_loading_body, 0),
     ENTRY(R.string.entry, R.string.no_entry, R.string.no_entry_body, 0),
     COLLECTIONS(R.string.collections, R.string.no_collections, R.string.no_collections_body, 0),
+    CURATED(R.string.curated_collections, 0, 0, 0),
+    GUIDES(R.string.guides_title, 0, 0, 0),
     PROGRESS(R.string.progress, R.string.no_progress, R.string.no_progress_body, 0),
     SETTINGS(R.string.settings, R.string.no_settings, R.string.settings_body, 0);
 
@@ -38,6 +40,8 @@ enum Screen {
     Screen parent() {
         return switch (this) {
             case ENTRY -> SEARCH;
+            case GUIDES -> SEARCH;
+            case CURATED -> COLLECTIONS;
             case COLLECTIONS -> VOCABULARY;
             case STUDY, STUDY_PREP -> REVIEW;
             case VOCABULARY, PROGRESS, SETTINGS -> PROFILE;

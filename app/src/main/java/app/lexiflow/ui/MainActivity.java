@@ -34,6 +34,7 @@ public final class MainActivity extends AppCompatActivity {
     private TextInputEditText query;
     private TextInputEditText savedQuery;
     private OfflinePronunciation pronunciation;
+    private LearningGuides.Category guideCategory;
     private Integer restoredPersonalScroll;
     private final OnBackPressedCallback back = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() {
@@ -117,6 +118,10 @@ public final class MainActivity extends AppCompatActivity {
         findViewById(R.id.home_collections).setOnClickListener(v -> openCollection(0));
         model.dictionaryView.observe(this, view -> renderDictionary());
         model.homeCollections.observe(this, rows -> renderHomeCollections());
+        model.curatedCollections.observe(this, collections -> {
+            if (model.screen() == Screen.COLLECTIONS || model.screen() == Screen.CURATED) renderPersonal();
+            else renderHomeCollections();
+        });
         model.homeRanks.observe(this, ranks -> {
             if (model.screen() == Screen.PROGRESS) renderPersonal();
             else renderHomeRank();
@@ -194,7 +199,8 @@ public final class MainActivity extends AppCompatActivity {
         findViewById(R.id.title).setVisibility(showTitle ? View.VISIBLE : View.GONE);
         findViewById(R.id.study_next).setVisibility(View.GONE);
         findViewById(R.id.screen_panel).setVisibility(screen == Screen.COLLECTIONS || screen == Screen.STUDY || screen == Screen.STUDY_PREP
-                || screen == Screen.REVIEW || screen == Screen.PROFILE ? View.GONE : View.VISIBLE);
+                || screen == Screen.REVIEW || screen == Screen.PROFILE || screen == Screen.CURATED
+                || screen == Screen.GUIDES ? View.GONE : View.VISIBLE);
         setTitle(screen == Screen.ENTRY ? R.string.app_name : screen.title);
         findViewById(R.id.pair).setVisibility(screen == Screen.SETTINGS ? View.VISIBLE : View.GONE);
         findViewById(R.id.dictionary_header).setVisibility(screen == Screen.SEARCH ? View.VISIBLE : View.GONE);
@@ -311,11 +317,17 @@ public final class MainActivity extends AppCompatActivity {
         boolean show = model.screen() == Screen.SEARCH && model.query().trim().isEmpty();
         findViewById(R.id.home_shortcuts).setVisibility(show ? View.VISIBLE : View.GONE);
         LinearLayout rows = findViewById(R.id.home_collection_rows);
-        var collections = model.homeCollections.getValue();
-        if (!show || collections == null || collections.isEmpty()) {
-            rows.setVisibility(View.GONE);
-            return;
-        }
+        LinearLayout guide = findViewById(R.id.home_guide);
+        guide.setVisibility(show ? View.VISIBLE : View.GONE);
+        guide.removeAllViews();
+        if (show) navigationRow(guide,R.drawable.ic_rank_book,getString(R.string.guides_title),"",false,() -> open(Screen.GUIDES));
+        var local = model.homeCollections.getValue();
+        var topics = model.curatedCollections.getValue();
+        var collections = local == null ? java.util.List.<PersonalDatabase.Collection>of() : local;
+        var builtIn = topics == null ? java.util.List.<CuratedCollections.Collection>of() : topics;
+        boolean hasPreview = show && (!collections.isEmpty() || !builtIn.isEmpty());
+        rows.setVisibility(hasPreview ? View.VISIBLE : View.GONE);
+        if (!hasPreview) return;
         rows.removeAllViews();
         rows.setVisibility(View.VISIBLE);
         addSectionHeading(rows,getString(R.string.home_collection_heading));
@@ -325,6 +337,7 @@ public final class MainActivity extends AppCompatActivity {
             title.setMaxLines(1);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
+        for (int i=0;i<Math.min(3-collections.size(),builtIn.size());i++) addCuratedRow(rows,builtIn.get(i));
     }
 
     private void renderHomeRank() {
@@ -658,6 +671,14 @@ public final class MainActivity extends AppCompatActivity {
             renderProfile(rows);
             return;
         }
+        if (screen == Screen.GUIDES) {
+            renderGuides(rows);
+            return;
+        }
+        if (screen == Screen.CURATED) {
+            renderCurated(rows);
+            return;
+        }
         if (screen == Screen.STUDY_PREP) {
             renderPreparation(rows);
             return;
@@ -699,6 +720,11 @@ public final class MainActivity extends AppCompatActivity {
                         navigationRow(rows,R.drawable.ic_folder,collection.name,getString(R.string.collection_words,count),
                                 false,() -> { model.selectCollection(collection.id); renderPersonal(); });
                     }
+                    var topics = model.curatedCollections.getValue();
+                    if (topics != null && !topics.isEmpty()) {
+                        addSectionHeading(rows,getString(R.string.curated_collections));
+                        for (var topic : topics) addCuratedRow(rows,topic);
+                    }
                 } else {
                     for (var collection : state.collections()) {
                         if (collection.id == state.collection()) renderCollection(rows,collection,state);
@@ -715,6 +741,65 @@ public final class MainActivity extends AppCompatActivity {
             restoredPersonalScroll = null;
             scroll.post(() -> {
                 if (model.screen() == screen) scroll.scrollTo(0,position);
+            });
+        }
+    }
+
+    private void addCuratedRow(LinearLayout rows,CuratedCollections.Collection topic) {
+        navigationRow(rows,topic.icon(),getString(topic.title()),getString(R.string.collection_words,topic.words().size()),
+                false,() -> {
+                    if (model.screen() == Screen.SEARCH) {
+                        model.setCollection(0);
+                        model.open(Screen.COLLECTIONS);
+                    }
+                    model.openCurated(topic.title());
+                    render();
+                });
+    }
+
+    private void renderCurated(LinearLayout rows) {
+        var topics = model.curatedCollections.getValue();
+        if (topics == null) return;
+        var selected = topics.stream().filter(topic -> topic.title() == model.curatedTopic()).findFirst().orElse(null);
+        if (selected == null) {
+            addDetail(rows,getString(R.string.curated_unavailable));
+            return;
+        }
+        ((TextView)findViewById(R.id.title)).setText(selected.title());
+        addAction(rows,getString(R.string.curated_copy),() -> model.copyCurated(selected,getString(selected.title())));
+        for (var word : selected.words()) {
+            wordRow(rows,word.entry().spelling(),String.join(", ",ArticleDisplay.translations(word.sense(),true)),
+                    word.entry().language(),() -> {
+                        model.openSaved(word.entry().id(),word.sense().id());
+                        render();
+                    });
+        }
+    }
+
+    private void renderGuides(LinearLayout rows) {
+        int selected = model.selectedGuide();
+        if (selected != 0) {
+            for (var article : LearningGuides.ALL) if (article.title() == selected) {
+                ((TextView)findViewById(R.id.title)).setText(article.title());
+                addDetail(rows,getString(article.body()));
+                return;
+            }
+        }
+        ((TextView)findViewById(R.id.title)).setText(R.string.guides_title);
+        String[] labels = {getString(R.string.guides_all),getString(R.string.guides_languages),getString(R.string.guides_app)};
+        int checked = guideCategory == null ? 0 : guideCategory.ordinal()+1;
+        addOutlineAction(rows,labels[checked],() -> new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.guides_category).setSingleChoiceItems(labels,checked,(dialog,which) -> {
+                    dialog.dismiss();
+                    guideCategory = which == 0 ? null : LearningGuides.Category.values()[which-1];
+                    renderPersonal();
+                }).setNegativeButton(android.R.string.cancel,null).show());
+        for (var article : LearningGuides.ALL) {
+            if (guideCategory != null && article.category() != guideCategory) continue;
+            navigationRow(rows,R.drawable.ic_rank_book,getString(article.title()),"",false,() -> {
+                model.selectGuide(article.title());
+                ((ScrollView)findViewById(R.id.scroll)).scrollTo(0,0);
+                renderPersonal();
             });
         }
     }

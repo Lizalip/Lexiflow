@@ -37,6 +37,10 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_medium" android:orientation="vertical" android:visibility="gone" />
 
+    <LinearLayout android:id="@+id/home_guide"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_compact" android:orientation="vertical" android:visibility="gone" />
+
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/saved_query_box" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_small" android:hint="@string/saved_query_hint"

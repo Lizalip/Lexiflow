@@ -27,7 +27,7 @@ public class LanguageSwitchTest {
             scenario.onActivity(activity -> model(activity).recordSearch());
             onView(withId(R.id.study_language)).perform(click());
             onView(withText(R.string.language_german)).perform(click());
-            onView(withId(R.id.direction)).check(matches(withText(R.string.forward_search_de)));
+            onView(withId(R.id.direction)).check(matches(withText("DE → RU")));
             onView(withId(R.id.query)).perform(replaceText("Straße"),closeSoftKeyboard());
             scenario.onActivity(activity -> {
                 var model = model(activity);
@@ -45,6 +45,24 @@ public class LanguageSwitchTest {
                 assertTrue(model(activity).searchHistory().contains("book"));
                 assertFalse(model(activity).searchHistory().contains("Straße"));
             });
+            onView(withId(R.id.study_language)).perform(click());
+            onView(withText("Французский")).perform(click());
+            onView(withId(R.id.direction)).check(matches(withText("FR → RU")));
+            onView(withId(R.id.query)).perform(replaceText("école"),closeSoftKeyboard());
+            scenario.onActivity(activity -> model(activity).recordSearch());
+            onView(withId(R.id.query)).perform(replaceText("jardin"),closeSoftKeyboard());
+            scenario.onActivity(activity -> model(activity).recordSearch());
+            onView(withId(R.id.query)).perform(replaceText(""),closeSoftKeyboard());
+            onView(withText(R.string.search_history)).perform(scrollTo(),click());
+            onView(withText("école")).perform(click());
+            onView(withText(R.string.search_history_remove)).perform(click());
+            scenario.onActivity(activity -> assertFalse(model(activity).searchHistory().contains("école")));
+            onView(withText(R.string.search_history_clear)).perform(click());
+            onView(withText(R.string.search_history_clear)).perform(click());
+            scenario.onActivity(activity -> assertTrue(model(activity).searchHistory().isEmpty()));
+            onView(withText(R.string.guides_title)).perform(scrollTo(),click());
+            onView(withText(R.string.guide_grammar)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist());
+            onView(withText(R.string.guide_lexiflow)).check(matches(isDisplayed()));
         }
     }
 
@@ -56,7 +74,7 @@ public class LanguageSwitchTest {
         long deadline = android.os.SystemClock.elapsedRealtime()+TimeUnit.SECONDS.toMillis(120);
         while (android.os.SystemClock.elapsedRealtime()<deadline) {
             var ready = new java.util.concurrent.atomic.AtomicBoolean();
-            scenario.onActivity(activity -> ready.set(model(activity).availableStatisticsLanguages().size()==2));
+            scenario.onActivity(activity -> ready.set(model(activity).availableStatisticsLanguages().size()==5));
             if (ready.get()) return;
             Thread.sleep(100);
         }

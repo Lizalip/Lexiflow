@@ -64,6 +64,11 @@ public class OfflinePronunciationTest {
         voices.add(voice("german-local",Locale.GERMANY,false));
         assertTrue(OfflinePronunciation.activateOfflineVoice(voices,"de",
                 voice -> voice.getName().equals("german-local")));
+        for (String code : java.util.List.of("es","fr","it")) {
+            voices.add(voice(code+"-system",Locale.forLanguageTag(code),false));
+            assertTrue(OfflinePronunciation.activateOfflineVoice(voices,code,
+                    voice -> voice.getName().equals(code+"-system")));
+        }
     }
 
     private static Voice voice(String name,Locale locale,boolean network,String... features) {

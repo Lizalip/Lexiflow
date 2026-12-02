@@ -6,12 +6,12 @@ val researchCheck = providers.gradleProperty("lexiflow.researchCheck").orNull ==
 val researchDictionary = providers.gradleProperty("lexiflow.researchDictionary").orNull
 val stage2Edition = providers.gradleProperty("lexiflow.stage2Edition").orNull
 val languageFixture = providers.gradleProperty("lexiflow.languageFixture").orNull == "true"
-val germanPin = providers.gradleProperty("lexiflow.germanManifestSha256").orNull
-require(!languageFixture || (researchProfile && researchCheck && germanPin != null)) {
+val multilingualPin = providers.gradleProperty("lexiflow.multilingualManifestSha256").orNull
+require(!languageFixture || (researchProfile && researchCheck && multilingualPin != null)) {
     "Language fixtures require an explicit isolated researchcheck build and manifest pin"
 }
-require(germanPin == null || (researchProfile && researchDictionary != null
-        && germanPin.matches(Regex("[0-9a-f]{64}")))) { "v4 requires a pinned research dictionary" }
+require(multilingualPin == null || (researchProfile && researchDictionary != null
+        && multilingualPin.matches(Regex("[0-9a-f]{64}")))) { "v4 requires a pinned research dictionary" }
 require(stage2Edition == null || (researchProfile && !researchCheck && stage2Edition in setOf("demo", "guest"))) {
     "Stage 2 edition must be demo or guest and use a separate research build"
 }
@@ -48,8 +48,8 @@ if (isolatedRuntimeCheck) {
     layout.buildDirectory.set(rootProject.layout.projectDirectory.dir(".gradle/runtimecheck-build/app"))
 } else if (researchProfile) {
     val output = when {
-        languageFixture -> "stage2-languagecheck-build"
-        germanPin != null -> "stage2-${stage2Edition ?: "research"}-de-build"
+        languageFixture -> "stage2-p3c2-languagecheck-build"
+        multilingualPin != null -> "stage2-${stage2Edition ?: "research"}-multilingual-build"
         else -> when (stage2Edition) {
             "demo", "guest" -> "stage2-$stage2Edition-build"
             else -> if (researchCheck) "researchcheck-build" else "research-build"
@@ -60,7 +60,7 @@ if (isolatedRuntimeCheck) {
 
 android {
     namespace = "app.lexiflow"
-    if (germanPin != null) buildFeatures.resValues = true
+    if (multilingualPin != null) buildFeatures.resValues = true
     compileSdk { version = release(37) }
     defaultConfig {
         applicationId = "app.lexiflow"
@@ -98,7 +98,7 @@ android {
             else -> if (researchCheck) ".researchcheck" else ".research"
         }
         buildTypes.getByName("debug").applicationIdSuffix = suffix
-        if (germanPin != null) buildTypes.getByName("debug").resValue("string","v4_dictionary_manifest_pin",germanPin)
+        if (multilingualPin != null) buildTypes.getByName("debug").resValue("string","v4_dictionary_manifest_pin",multilingualPin)
         debug.res.srcDir(when (stage2Edition) {
             "demo" -> "src/stage2Demo/res"
             "guest" -> "src/stage2Guest/res"
@@ -124,26 +124,26 @@ android {
         }
         val python = providers.gradleProperty("lexiflow.python").getOrElse("python")
         val pipeline = rootProject.file("research/prototypes/sqlite_poc")
-        val germanInputs = if (germanPin == null) emptyList() else {
+        val multilingualInputs = if (multilingualPin == null) emptyList() else {
             val required = if (languageFixture) listOf("baseline") else
-                listOf("baseline","staging","archives","candidate","review","authorization")
+                listOf("baseline","staging","archives","plan")
             required.flatMap { name ->
-                val value = providers.gradleProperty("lexiflow.german." + name).orNull
-                    ?: error("Missing lexiflow.german.$name")
+                val value = providers.gradleProperty("lexiflow.multilingual." + name).orNull
+                    ?: error("Missing lexiflow.multilingual.$name")
                 listOf("--$name",rootProject.file(value).path)
             }
         }
         val verifyResearch = tasks.register<Exec>("verifyResearchDictionary") {
-            if (germanPin == null) {
+            if (multilingualPin == null) {
                 commandLine(python,pipeline.resolve("research_package.py"),"validate",dictionary)
             } else {
                 dependsOn(stageResearch)
-                commandLine(listOf(python,pipeline.resolve("research_german_admission.py"),"validate",
-                    "--output",assets.get().dir("dictionary-research").asFile,"--digest",germanPin)
-                    + germanInputs + if (languageFixture) listOf("--fixture") else emptyList())
+                commandLine(listOf(python,pipeline.resolve("research_multilingual.py"),"validate",
+                    "--output",assets.get().dir("dictionary-research").asFile,"--digest",multilingualPin)
+                    + multilingualInputs + if (languageFixture) listOf("--fixture") else emptyList())
             }
         }
-        if (germanPin == null) stageResearch.configure { dependsOn(verifyResearch) }
+        if (multilingualPin == null) stageResearch.configure { dependsOn(verifyResearch) }
         tasks.configureEach {
             if (name == "mergeDebugAssets" || (name.contains("Debug", ignoreCase = true) && name.contains("Lint", ignoreCase = true))) {
                 dependsOn(stageResearch,verifyResearch)

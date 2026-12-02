@@ -363,9 +363,13 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
             if (candidate.schema()>=3) {
                 checkIndexColumns(opened,"entry_language_search","entry","language","search_key","id");
                 checkIndexColumns(opened,"translation_language_search","translation","language","search_key","sense_id");
-                if (!Integer.toString(candidate.schema()-1).equals(scalar(opened,"SELECT count(DISTINCT language) FROM entry"))) {
-                    throw new SQLiteException("invalid bilingual direction");
+                var expectedLanguages = new HashSet<>(candidate.studyLanguages());
+                if (expectedLanguages.contains("en")) expectedLanguages.add("ru");
+                var actualLanguages = new HashSet<String>();
+                try (Cursor language = opened.rawQuery("SELECT DISTINCT language FROM entry",null)) {
+                    while (language.moveToNext()) actualLanguages.add(language.getString(0));
                 }
+                if (!expectedLanguages.equals(actualLanguages)) throw new SQLiteException("dictionary languages differ from manifest");
                 if (candidate.schema()==4) {
                     try (Cursor links = opened.rawQuery("PRAGMA foreign_key_list(sense)",null)) {
                         var actual = new HashSet<String>();
@@ -376,10 +380,10 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
                     }
                     if (!"0".equals(scalar(opened,"SELECT count(*) FROM sense s JOIN entry e ON e.id=s.entry_id "
                             + "LEFT JOIN sense p ON p.id=s.parent_sense_id WHERE "
-                            + "(e.language<>'de' AND (s.pos IS NOT NULL OR s.parent_sense_id IS NOT NULL)) "
+                            + "(e.language IN ('en','ru') AND (s.pos IS NOT NULL OR s.parent_sense_id IS NOT NULL)) "
                             + "OR (s.parent_sense_id IS NOT NULL AND "
                             + "(p.id IS NULL OR p.entry_id<>s.entry_id OR p.position>=s.position))"))) {
-                        throw new SQLiteException("invalid German sense hierarchy");
+                        throw new SQLiteException("invalid multilingual sense hierarchy");
                     }
                 }
                 for (var examples : candidate.usageExamples().entrySet()) {
@@ -445,26 +449,33 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
                 var origin = candidate.attribution(rows.getString(0)).policy().source();
                 if (bilingual) {
                     String articleLanguage = rows.getString(6), translationLanguage = rows.getString(7);
-                    boolean german = candidate.schema()==4 && "de".equals(articleLanguage);
-                    if (german ? !"ru".equals(translationLanguage)
+                    var addition = candidate.schema()==4 ? StudyLanguages.ADDITIONS.get(articleLanguage) : null;
+                    if (addition != null ? !"ru".equals(translationLanguage)
                             : !LANGUAGES.contains(articleLanguage) || !LANGUAGES.contains(translationLanguage)
                             || articleLanguage.equals(translationLanguage)) {
                         throw new SQLiteException("invalid bilingual direction");
                     }
-                    String snapshot = german ? (PackageManifest.LANGUAGE_FIXTURE.equals(candidate.version())
-                            ? "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-                            : "8bd193eeb058e65d9085beb7e90ef48e8ea7de16afaae4af637821c40de9ed4c")
+                    boolean fixture = PackageManifest.LANGUAGE_FIXTURE.equals(candidate.version());
+                    String fixtureUrl = "https://example.invalid/lexiflow-fixture/"+articleLanguage;
+                    String snapshot = addition != null ? (fixture ? PackageManifest.digestText(fixtureUrl) : addition.sha256())
                             : "ru".equals(articleLanguage)
                             ? "9ab8e1a00c463f631e510899d20d26738b11af7b8cdddf8e44a396ba8349bfd5"
                             : "f3dadcc29d7df6e77edb13b98a2ba2c3fac002852eddd8b557637f0b13d39c39";
                     if (!snapshot.equals(origin.snapshot())) throw new JSONException("source does not own article language");
-                    if (german && !PackageManifest.LANGUAGE_FIXTURE.equals(candidate.version())) {
+                    if (addition != null) {
                         var policy = candidate.attribution(rows.getString(0)).policy();
-                        if (!"FreeDict+WikDict (DE–RU)".equals(origin.name()) || !"CC BY-SA 3.0".equals(policy.license())
+                        String creditName = "FreeDict+WikDict ("+articleLanguage.toUpperCase(java.util.Locale.ROOT)+"–RU)";
+                        if (fixture ? !fixtureUrl.equals(origin.url()) || !"fixture".equals(policy.license())
+                                || !"LexiFlow synthetic fixture".equals(origin.name())
+                                : !creditName.equals(origin.name()) || !"CC BY-SA 3.0".equals(policy.license())
                                 || !"https://creativecommons.org/licenses/by-sa/3.0/legalcode".equals(policy.terms())
-                                || !origin.url().equals("https://download.freedict.org/dictionaries/deu-rus/2025.11.23/"
-                                    + "freedict-deu-rus-2025.11.23.src.tar.xz")) {
-                            throw new JSONException("unexpected German source or license");
+                                || !addition.url().equals(origin.url())) {
+                            throw new JSONException("unexpected multilingual source or license");
+                        }
+                        for (int i=1;i<4;i++) {
+                            if (!policy.equals(candidate.attribution(rows.getString(i)).policy())) {
+                                throw new JSONException("inconsistent multilingual source policy");
+                            }
                         }
                     }
                 }
@@ -768,7 +779,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
         openFolder = folder;
         DictionaryPackageStore.opened(folder);
         manifest = candidate.manifest();
-        loadedStudyLanguages = manifest.schema() == 4 ? Set.of("en","de") : Set.of(StudyLanguages.DEFAULT);
+        loadedStudyLanguages = manifest.studyLanguages();
         openManifestDigest = candidate.digest();
         status = Status.AVAILABLE;
     }
@@ -908,7 +919,8 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
             String source = entry.getString(1);
             if (targetLang.equals(source)) {
                 String spelling = entry.getString(0);
-                String lemma = "de".equals(source) ? java.text.Normalizer.normalize(spelling,java.text.Normalizer.Form.NFC)
+                String lemma = StudyLanguages.ADDITIONS.containsKey(source)
+                        ? java.text.Normalizer.normalize(spelling,java.text.Normalizer.Form.NFC)
                         : SearchNormalization.normalize(spelling);
                 return new StudySubject(source, entryId, lemma);
             }

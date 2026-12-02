@@ -121,8 +121,8 @@ def prepare(args):
     return baseline, select(compiled,scope), source, reverse, license_text, evidence
 
 
-def populate(dest, base, compiled):
-    dest.executescript(SCHEMA)
+def populate(dest, base, compiled, schema=SCHEMA, include_baseline=True):
+    dest.executescript(schema)
     dest.execute('PRAGMA foreign_keys=ON')
     dest.execute('ATTACH DATABASE ? AS baseline', ((base/'dictionary.sqlite').resolve().as_uri()+'?mode=ro',))
     entries, senses, translations, editorial = compiled[:4]
@@ -130,7 +130,7 @@ def populate(dest, base, compiled):
     details = {row['sense_id']: (row['pos'] or None, origins.get((row['entry_id'],row['original_parent'])))
                for row in editorial}
     with dest:
-        for table in TABLE_NAMES:
+        for table in TABLE_NAMES if include_baseline else ():
             if table == 'sense':
                 dest.execute('INSERT INTO sense(id,entry_id,position,attribution_id) SELECT * FROM baseline.sense ORDER BY id')
             else:
@@ -156,7 +156,7 @@ def manifest_for(db, data, fixture):
     return result
 
 
-def validate(output, base, data, fixture, digest=None):
+def validate(output, base, data, fixture, digest=None, *, make_manifest=manifest_for, load_database=populate):
     if (output.is_symlink() or {p.name for p in output.iterdir()} != {'dictionary.sqlite','manifest.json'}
             or any(p.is_symlink() or not p.is_file() for p in output.iterdir())):
         raise ValueError('expected a local v4 dictionary pair')
@@ -165,10 +165,10 @@ def validate(output, base, data, fixture, digest=None):
         raise ValueError('v4 package exceeds size limit')
     if digest is not None and checksum(meta) != digest:
         raise ValueError('v4 package does not match the pinned build digest')
-    if canonical_json(read_manifest(meta)) != canonical_json(manifest_for(db,data,fixture)):
+    if canonical_json(read_manifest(meta)) != canonical_json(make_manifest(db,data,fixture)):
         raise ValueError('v4 manifest or provenance mismatch')
     with connect(db,'ro') as actual, closing(sqlite3.connect(':memory:',uri=True)) as expected:
-        populate(expected,base,data[1])
+        load_database(expected,base,data[1])
         integrity(actual)
         if actual.execute('PRAGMA user_version').fetchone()[0] != 4 or schema_objects(actual) != schema_objects(expected):
             raise ValueError('v4 SQLite schema mismatch')

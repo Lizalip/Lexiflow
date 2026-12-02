@@ -24,9 +24,16 @@ import java.util.regex.Pattern;
 record PackageManifest(int format, int schema, String version, String unicode, String digest, boolean research,
                        Map<String,Object> counts, Map<String,Attribution> attributions,
                        Map<String,ContextLink> contexts,Map<String,List<EntryNote>> entryNotes,
-                       Map<String,List<CefrLabel>> entryCefr,Map<String,List<UsageExample>> usageExamples) {
+                       Map<String,List<CefrLabel>> entryCefr,Map<String,List<UsageExample>> usageExamples,
+                       Set<String> studyLanguages) {
+    PackageManifest(int format,int schema,String version,String unicode,String digest,boolean research,
+                    Map<String,Object> counts,Map<String,Attribution> attributions,Map<String,ContextLink> contexts,
+                    Map<String,List<EntryNote>> notes,Map<String,List<CefrLabel>> cefr,
+                    Map<String,List<UsageExample>> usage) {
+        this(format,schema,version,unicode,digest,research,counts,attributions,contexts,notes,cefr,usage,Set.of("en"));
+    }
     static final String NORMALIZATION = "nfc-casefold-nfc-python-whitespace-v1";
-    static final String LANGUAGE_FIXTURE = "research-language-fixture";
+    static final String LANGUAGE_FIXTURE = "research-multilingual-fixture";
     private static final String RESEARCH_POLICY = "research-local-v1";
     private static final String USAGE_EXTENSION = "entry_usage_examples";
     private static final String USAGE_SNAPSHOT = "f4b0e574f5b9f8bee0e8e59b6e4e9c762db2dbbc05a4f02c60f63ad586690dd1";
@@ -82,7 +89,7 @@ record PackageManifest(int format, int schema, String version, String unicode, S
     record Attribution(Policy policy, String locator, String modification) {
         String displayCredit() {
             return policy.credit() + " · " + policy.license() + "\n" + policy.source().url()
-                    + ("FreeDict+WikDict (DE–RU)".equals(policy.source().name()) ? "\n" + policy.terms() : "");
+                    + (policy.source().name().startsWith("FreeDict+WikDict (") ? "\n" + policy.terms() : "");
         }
     }
     record EntryNote(String text,Attribution definition) {
@@ -118,10 +125,8 @@ record PackageManifest(int format, int schema, String version, String unicode, S
         if (timing != null) timing.accept("json_with_input",System.nanoTime()-started);
         int format = integer(root.get("package_format"));
         int schema = integer(root.get("schema_version"));
-        var pairs = schema == 4 ? List.of("en-ru","ru-en","de-ru","ru-de") : List.of("en-ru","ru-en");
         if ((format < 1 || format > 3) || (schema < 1 || schema > 4)
-                || !NORMALIZATION.equals(root.get("normalization"))
-                || !pairs.equals(root.get("language_pairs"))) {
+                || !NORMALIZATION.equals(root.get("normalization"))) {
             throw new UnsupportedOperationException("unsupported package");
         }
         String digest = requiredText(root.get("database_sha256"));
@@ -138,19 +143,7 @@ record PackageManifest(int format, int schema, String version, String unicode, S
                 || (root.containsKey(USAGE_EXTENSION) && (schema<3 || format!=3))) {
             throw new JSONException("invalid modification table format");
         }
-        if (schema == 4) {
-            var admission = object(root.get("german_admission"));
-            boolean fixture = LANGUAGE_FIXTURE.equals(version);
-            if (fixture ? !"synthetic_fixture".equals(admission.get("status"))
-                    || !Boolean.FALSE.equals(admission.get("apk_allowed"))
-                    : !"owner_approved".equals(admission.get("status"))
-                    || !Boolean.TRUE.equals(admission.get("apk_allowed"))
-                    || !version.endsWith("-approved") || requiredText(admission.get("license_text")).length()<1000) {
-                throw new JSONException("schema 4 package has no matching admission");
-            }
-        } else if (root.containsKey("german_admission")) {
-            throw new JSONException("German admission requires schema 4");
-        }
+        Set<String> languages = studyLanguages(root,schema,version);
         started = System.nanoTime();
         // Resolve receipt reuse only after the reader has consumed the entire document.
         var attributions = decode(root,format,verifyAttributionIds.getAsBoolean(),research);
@@ -175,7 +168,55 @@ record PackageManifest(int format, int schema, String version, String unicode, S
         }
         return new PackageManifest(format,schema,version,requiredText(root.get("unicode_version")),digest,research,
                 object(root.get("counts")),attributions,contexts,decodeEntryNotes(root,attributions),
-                decodeEntryCefr(root,attributions),decodeUsageExamples(root,attributions));
+                decodeEntryCefr(root,attributions),decodeUsageExamples(root,attributions),languages);
+    }
+
+    private static Set<String> studyLanguages(Map<String,Object> root,int schema,String version) throws JSONException {
+        if (schema < 4) {
+            if (!List.of("en-ru","ru-en").equals(root.get("language_pairs"))
+                    || root.containsKey("multilingual_admission") || root.containsKey("german_admission")) {
+                throw new JSONException("unexpected legacy language declarations");
+            }
+            return Set.of("en");
+        }
+        var declared = array(root.get("language_pairs"));
+        var ordered = new ArrayList<String>();
+        var languages = new java.util.LinkedHashSet<String>();
+        for (String code : StudyLanguages.SUPPORTED) {
+            if (!declared.contains(code+"-ru")) continue;
+            languages.add(code);
+            ordered.add(code+"-ru");
+            ordered.add("ru-"+code);
+        }
+        var admission = object(root.get("multilingual_admission"));
+        var details = object(admission.get("languages"));
+        var additions = new HashSet<>(languages);
+        additions.remove("en");
+        boolean fixture = LANGUAGE_FIXTURE.equals(version);
+        if (languages.isEmpty() || !ordered.equals(declared) || !additions.equals(details.keySet())
+                || root.containsKey("german_admission")
+                || !(fixture ? "synthetic_fixture" : "owner_approved").equals(admission.get("status"))
+                || !(fixture ? "isolated-tests" : "internal-research-apk").equals(admission.get("usage"))
+                || !Boolean.valueOf(!fixture).equals(admission.get("apk_allowed"))
+                || (!fixture && !version.equals("research-multilingual-approved"))) {
+            throw new JSONException("invalid multilingual admission");
+        }
+        if (!fixture) for (Object raw : details.values()) {
+            var evidence = object(raw);
+            String license = requiredText(evidence.get("license_text"));
+            if (!digestText(license).equals("41a8f57655bae359bea4a7e99c7a2aed171687d3dfb49614214538ba6dcbe75b")) {
+                throw new JSONException("unrecognized license text");
+            }
+        }
+        return Set.copyOf(languages);
+    }
+
+    static String digestText(String text) {
+        StringBuilder result = new StringBuilder(64);
+        for (byte value : sha256().digest(text.getBytes(StandardCharsets.UTF_8))) {
+            result.append(HEX[(value & 255) >>> 4]).append(HEX[value & 15]);
+        }
+        return result.toString();
     }
 
     private static Map<String,List<UsageExample>> decodeUsageExamples(Map<String,Object> root,

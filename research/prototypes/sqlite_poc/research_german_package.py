@@ -24,7 +24,7 @@ from release_package import (DISTRIBUTION_BILINGUAL, MAX_DATABASE, MAX_MANIFEST,
 from research_package import validate_research_pair
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from stage2_tei_staging import LICENSE_URL, TEI, VERSION, nodes, read_source, values
+from stage2_tei_staging import LANGUAGES, LICENSE_URL, TEI, VERSION, nodes, read_source, values
 
 
 TABLE_NAMES = (*TABLES, 'lexical_metadata')
@@ -42,7 +42,28 @@ STAGING = {
 ARCHIVES = {
     'deu-rus': '8bd193eeb058e65d9085beb7e90ef48e8ea7de16afaae4af637821c40de9ed4c',
     'rus-deu': '7318feb01527ea8d1ecf7b10903a983866852ce631ee97535aa046effbb943b8',
+    'spa-rus': '1a64b0d8b3af5ec9258c91adf9b1b099c36fc62e9d474a9862b81e2d813bba67',
+    'rus-spa': '3e8d5f3d28b98382d28b6e3be8e248bc61cfbe8eaee680b80f98b13adb84a795',
+    'fra-rus': 'b54d42d111328d57d2f101bb250fc62028f4808f95ffd924803d858b2ed8b371',
+    'rus-fra': '755b0700d24616d08cf7e7392be044abe00b4c303f375f885f87d904b64e17eb',
+    'ita-rus': '8f922871ab613613ed43952a831d35c58e31bda59975e86a87c135ec2c64c823',
+    'rus-ita': 'e530089d511b4bc435d506e96fa90bb4dfbd26244d4cf4822debea1ffadc176d',
 }
+STAGING_BY_LANGUAGE = {
+    'de': (STAGING['de-entries.jsonl'], STAGING['de-rank.jsonl']),
+    'es': ('b2397500fb493a4cfc966a4545a1dbfc42b66ce6755d5731551ae39f53836646',
+           'fbee953834b46d91a0efb30af806e7a1a34eaaae45feeb9d8b7e2898cbc20d41'),
+    'fr': ('2809610a8e8568523718f436e09593ce1834f46a96265bd53323d1c9f1bc4960',
+           'ea4ad797da8ab2dab97def08fb66a8048438635ba630dd17e541170f720d307e'),
+    'it': ('0b9b8ab116bda5e0af36da357fcb62d7cc142e8c30659b8debf3ad9b98c42c95',
+           'b44f3cd7c89a909d46be6e20839a3d72caa1aa575cfef9806c84ce294e1129c9'),
+}
+
+
+def staging_pins(language):
+    entries, ranks = STAGING_BY_LANGUAGE[language]
+    return {'manifest.json': STAGING['manifest.json'], f'{language}-entries.jsonl': entries,
+            f'{language}-rank.jsonl': ranks}
 COPYING_SHA = '41a8f57655bae359bea4a7e99c7a2aed171687d3dfb49614214538ba6dcbe75b'
 ARTIFACTS = {'dictionary.sqlite', 'manifest.json', 'COPYING-DE.txt', 'NOTICE-DE.txt', 'editorial-de.csv'}
 CORE_SOURCE = 'FreeDict+WikDict (DE–RU)'
@@ -98,23 +119,22 @@ def json_lines(path):
         return [json.loads(line) for line in stream]
 
 
-def load_inputs(base, staging, archives):
-    verify_hashes(base, BASELINE)
-    baseline = validate_research_pair(base)
-    verify_hashes(staging, STAGING)
+def source_inputs(staging, archives, language):
+    verify_hashes(staging, staging_pins(language))
     manifest = read_manifest(staging / 'manifest.json')
     if manifest.get('status') != 'research_only' or manifest.get('app_package') is not False:
         raise ValueError('German staging is not marked research-only')
-    source, reverse = manifest['languages']['de']['sources']
-    if (source['pair'], reverse['pair']) != ('deu-rus', 'rus-deu'):
-        raise ValueError('unexpected German source directions')
+    source, reverse = manifest['languages'][language]['sources']
+    code = LANGUAGES[language]
+    if (source['pair'], reverse['pair']) != (f'{code}-rus', f'rus-{code}'):
+        raise ValueError('unexpected source directions')
     license_text = source_evidence(staging, archives, source)
     source_evidence(staging, archives, reverse)
     with TemporaryDirectory() as tmp:
-        _, records, _ = read_source(archives, Path(tmp), 'deu-rus', 'de', 'ru')
+        _, records, _ = read_source(archives, Path(tmp), source['pair'], language, 'ru')
     indexed = {row['id']: row for row in records}
-    selected = json_lines(staging / 'de-entries.jsonl')
-    ranks = json_lines(staging / 'de-rank.jsonl')
+    selected = json_lines(staging / f'{language}-entries.jsonl')
+    ranks = json_lines(staging / f'{language}-rank.jsonl')
     frequencies = {row['spelling']: row['rank'] for row in ranks}
     if len(ranks) != len(frequencies) or any(type(rank) is not int or rank < 1 for rank in frequencies.values()):
         raise ValueError('invalid German frequency cutoff')
@@ -122,7 +142,12 @@ def load_inputs(base, staging, archives):
                 for row in indexed.values() if any(word in frequencies for word in row['spellings'])]
     if selected != expected or {word for row in selected for word in row['selected_spellings']} != set(frequencies):
         raise ValueError('German JSONL diverges from original TEI or ranking')
-    return baseline, selected, frequencies, source, reverse, license_text
+    return selected, frequencies, source, reverse, license_text
+
+
+def load_inputs(base, staging, archives):
+    verify_hashes(base, BASELINE)
+    return validate_research_pair(base), *source_inputs(staging,archives,'de')
 
 
 def persistent_id(kind, locator, snapshot=ARCHIVES['deu-rus']):
@@ -135,16 +160,22 @@ def usable(text):
 
 
 def compile_german(records, frequencies, source, snapshot=ARCHIVES['deu-rus']):
+    return compile_language(records,frequencies,source,'de',snapshot)
+
+
+def compile_language(records, frequencies, source, language, snapshot, policy=None, modification=MODIFICATION):
     sources = {}
     entries, senses, translations, editorial = [], [], [], []
     rejected = Counter()
-    policy = dict(source=CORE_SOURCE, snapshot=snapshot, source_url=source['release_url'],
-                  license_id=LICENSE, terms_url=LICENSE_URL,
-                  attribution='FreeDict + WikDict · Deutsch–Русский 2025.11.23 · Karl Bartel (Maintainer) · '
-                  'Wiktionary contributors via DBnary')
+    if policy is None:
+        title = 'Deutsch–Русский 2025.11.23' if language == 'de' else source['title'][0]
+        policy = dict(source=f'FreeDict+WikDict ({language.upper()}–RU)', snapshot=snapshot,
+                      source_url=source['release_url'], license_id=LICENSE, terms_url=LICENSE_URL,
+                      attribution='FreeDict + WikDict · '+title+' · Karl Bartel (Maintainer) · '
+                      'Wiktionary contributors via DBnary')
 
     def credit(locator):
-        record = dict(policy, locator=locator, modification=MODIFICATION)
+        record = dict(policy, locator=locator, modification=modification)
         digest = hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
         sources[digest] = locator
         return digest
@@ -172,7 +203,7 @@ def compile_german(records, frequencies, source, snapshot=ARCHIVES['deu-rus']):
         for spelling in row['selected_spellings']:
             entry_locator = row['id'] + '/headword/' + quote(spelling, safe='')
             entry = persistent_id('entry', entry_locator,snapshot)
-            entries.append((entry, spelling, ', '.join(row['pos']) or None, normalize(spelling), credit(entry_locator), 'de'))
+            entries.append((entry, spelling, ', '.join(row['pos']) or None, normalize(spelling), credit(entry_locator), language))
             for position, (sense, quotes) in enumerate(retained, 1):
                 sense_locator = entry_locator + '/sense/' + sense['id']
                 identifier = persistent_id('sense', sense_locator,snapshot)
@@ -191,9 +222,9 @@ def compile_german(records, frequencies, source, snapshot=ARCHIVES['deu-rus']):
     return entries, senses, translations, editorial, policy, sources, dict(rejected)
 
 
-def sample(rows):
+def sample(rows, language='de'):
     # Keep case-sensitive examples, marks and several senses of the same headword.
-    cases = {'Schal', 'schal', 'Zittern', 'zittern'}
+    cases = {'Schal', 'schal', 'Zittern', 'zittern'} if language == 'de' else set()
     multiples = Counter(row['spelling'] for row in rows)
     entries = {}
     for row in rows:
@@ -201,7 +232,10 @@ def sample(rows):
     ordered = sorted(rows, key=lambda row: (row['rank'], row['original_sense'], row['spelling']))
     strata = [
         ('case', [row for row in ordered if row['spelling'] in cases]),
-        ('diacritics', [row for row in ordered if re.search('[äöüÄÖÜß]', row['spelling'])][:25]),
+        ('diacritics', [row for row in ordered if
+                        (bool(re.search('[äöüÄÖÜß]',row['spelling'])) if language == 'de'
+                         else any(unicodedata.category(char).startswith('M')
+                                  for char in unicodedata.normalize('NFD',row['spelling'])))][:25]),
         ('homographs', [row for row in ordered if len(entries[row['spelling']]) > 1][:20]),
         ('several_senses', [row for row in ordered if multiples[row['spelling']] > 2][:25]),
         ('nested', [row for row in ordered if row['original_parent']][:15]),

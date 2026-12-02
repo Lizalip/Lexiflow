@@ -21,7 +21,7 @@ public class LanguageDictionaryTest {
         try {
             dictionary.load();
             assertEquals(DictionaryRepository.Status.AVAILABLE,dictionary.status());
-            assertEquals(Set.of("en","de"),dictionary.installedLanguages());
+            assertEquals(StudyLanguages.SUPPORTED,dictionary.installedLanguages());
             assertTrue(dictionary.isSynthetic());
             var building = dictionary.search("здание",true,"en");
             assertEquals("building",building.get(0).spelling());
@@ -29,6 +29,12 @@ public class LanguageDictionaryTest {
             var german = dictionary.search("здание",true,"de");
             assertEquals("Gebäude",german.get(0).spelling());
             assertTrue(german.stream().allMatch(row -> "de".equals(row.language())));
+            for (String code : Set.of("es","fr","it")) {
+                var hits = dictionary.search("здание",true,code);
+                assertEquals(1,hits.size());
+                assertEquals(code,hits.get(0).language());
+                assertEquals(hits.get(0).senseId(),dictionary.search(hits.get(0).spelling(),false,code).get(0).senseId());
+            }
             var streets = dictionary.search("STRASSE",false,"de");
             assertEquals(2,streets.size());
             assertEquals("Straße",streets.get(0).spelling());
@@ -65,6 +71,27 @@ public class LanguageDictionaryTest {
             assertEquals(1,journal.knownLemmaCount("de"));
             assertEquals(0,journal.knownLemmaCount("en"));
             assertEquals(1,journal.activityDays(now.toString(),now.toString(),"de").get(0).answers);
+            for (String code : Set.of("es","fr","it")) {
+                var hit = dictionary.search("здание",true,code).get(0);
+                var item = saved(hit);
+                long card = library.learn(item,4,code);
+                assertEquals(card,library.quizQueue(4,0,0,40,code).get(0).id);
+                var collection = new PersonalDatabase.Collection();
+                collection.name = "Fixture";
+                collection.targetLang = code;
+                long collectionId = library.create(collection);
+                var member = new PersonalDatabase.Member();
+                member.collectionId = collectionId;
+                member.savedId = exercise.savedId;
+                assertEquals(-1,library.addMember(member));
+                member.savedId = library.savedId(item.entryId,item.senseId);
+                assertTrue(library.addMember(member)>0);
+                assertEquals(1,library.collectionSize(collectionId));
+                assertEquals(1,library.scopedSavedCount(code,false,null));
+                db.setManualKnown(item,dictionary,code,true,5);
+                assertEquals(1,journal.knownLemmaCount(code));
+                assertTrue(journal.activityDays(now.toString(),now.toString(),code).isEmpty());
+            }
         } finally {
             db.close();
             dictionary.close();

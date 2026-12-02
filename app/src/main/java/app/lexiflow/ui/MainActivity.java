@@ -262,14 +262,12 @@ public final class MainActivity extends AppCompatActivity {
         TextView body = findViewById(R.id.body);
         MaterialButton direction = findViewById(R.id.direction);
         LinearLayout rows = findViewById(R.id.results);
-        boolean german = "de".equals(model.studyLanguage());
-        int label = german ? (model.reverse() ? R.string.reverse_search_de : R.string.forward_search_de)
-                : (model.reverse() ? R.string.reverse_search : R.string.forward_search);
+        String label = searchDirection(model.reverse());
         direction.setText(label);
-        direction.setContentDescription(getString(R.string.direction_accessibility,getString(label)));
+        direction.setContentDescription(getString(R.string.direction_accessibility,label));
         MaterialButton language = findViewById(R.id.study_language);
         language.setVisibility(model.availableStatisticsLanguages().size() > 1 ? View.VISIBLE : View.GONE);
-        language.setText(german ? R.string.language_german : R.string.language_english);
+        language.setText(languageName(model.studyLanguage()));
         language.setContentDescription(getString(R.string.study_language)+" · "+language.getText());
         renderHomeCollections();
         renderHomeRank();
@@ -359,10 +357,9 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void chooseStudyLanguage() {
-        var choices = new java.util.ArrayList<>(model.availableStatisticsLanguages());
-        choices.sort(java.util.Comparator.reverseOrder());
-        String[] names = choices.stream().map(code -> getString("de".equals(code)
-                ? R.string.language_german : R.string.language_english)).toArray(String[]::new);
+        var choices = app.lexiflow.data.StudyLanguages.SUPPORTED.stream()
+                .filter(model.availableStatisticsLanguages()::contains).collect(java.util.stream.Collectors.toList());
+        String[] names = choices.stream().map(this::languageName).toArray(String[]::new);
         new MaterialAlertDialogBuilder(this).setTitle(R.string.study_language)
                 .setSingleChoiceItems(names,choices.indexOf(model.studyLanguage()),(dialog,which) -> {
                     dialog.dismiss();
@@ -376,6 +373,18 @@ public final class MainActivity extends AppCompatActivity {
                 }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
+    private String languageName(String code) {
+        String name = java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.forLanguageTag("ru"));
+        return name.isEmpty() ? code : name.substring(0,1).toUpperCase(java.util.Locale.ROOT)+name.substring(1);
+    }
+
+    private String searchDirection(boolean reverse) {
+        String code = model.studyLanguage();
+        if ("en".equals(code)) return getString(reverse ? R.string.reverse_search : R.string.forward_search);
+        String upper = code.toUpperCase(java.util.Locale.ROOT);
+        return getString(R.string.search_direction_pair,reverse ? "RU" : upper,reverse ? upper : "RU");
+    }
+
     private void renderHomeCollections() {
         boolean show = model.screen() == Screen.SEARCH && model.query().trim().isEmpty();
         findViewById(R.id.home_shortcuts).setVisibility(show ? View.VISIBLE : View.GONE);
@@ -385,19 +394,12 @@ public final class MainActivity extends AppCompatActivity {
         guide.removeAllViews();
         if (show) {
             navigationRow(guide,R.drawable.ic_rank_book,getString(R.string.guides_title),"",false,() -> open(Screen.GUIDES));
-            var history = model.searchHistory();
-            if (!history.isEmpty()) addTextAction(guide,R.string.search_history,() ->
-                    new MaterialAlertDialogBuilder(this).setTitle(R.string.search_history)
-                            .setItems(history.toArray(new String[0]),(dialog,which) -> {
-                                query.setText(history.get(which));
-                                query.setSelection(query.length());
-                                model.recordSearch();
-                            }).show());
+            if (!model.searchHistory().isEmpty()) addTextAction(guide,R.string.search_history,this::showSearchHistory);
         }
         var local = model.homeCollections.getValue();
         var topics = model.curatedCollections.getValue();
         var collections = local == null ? java.util.List.<PersonalDatabase.Collection>of() : local;
-        var builtIn = topics == null || germanStudy() ? java.util.List.<CuratedCollections.Collection>of() : topics;
+        var builtIn = topics == null || !englishStudy() ? java.util.List.<CuratedCollections.Collection>of() : topics;
         boolean hasPreview = show && (!collections.isEmpty() || !builtIn.isEmpty());
         rows.setVisibility(hasPreview ? View.VISIBLE : View.GONE);
         if (!hasPreview) return;
@@ -413,7 +415,33 @@ public final class MainActivity extends AppCompatActivity {
         for (int i=0;i<Math.min(3-collections.size(),builtIn.size());i++) addCuratedRow(rows,builtIn.get(i));
     }
 
-    private boolean germanStudy() { return "de".equals(model.studyLanguage()); }
+    private boolean englishStudy() { return "en".equals(model.studyLanguage()); }
+
+    private void showSearchHistory() {
+        var history = model.searchHistory();
+        if (history.isEmpty()) return;
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.search_history)
+                .setItems(history.toArray(new String[0]),(dialog,which) -> {
+                    String item = history.get(which);
+                    new MaterialAlertDialogBuilder(this).setTitle(item)
+                            .setPositiveButton(R.string.search_history_open,(choice,action) -> {
+                                query.setText(item);
+                                query.setSelection(query.length());
+                                model.recordSearch();
+                            }).setNeutralButton(R.string.search_history_remove,(choice,action) -> {
+                                model.removeSearchHistory(item);
+                                renderHomeCollections();
+                                showSearchHistory();
+                            }).setNegativeButton(android.R.string.cancel,null).show();
+                }).setNeutralButton(R.string.search_history_clear,(dialog,which) ->
+                    new MaterialAlertDialogBuilder(this)
+                            .setMessage(getString(R.string.search_history_clear_confirm,languageName(model.studyLanguage())))
+                            .setPositiveButton(R.string.search_history_clear,(confirm,action) -> {
+                                model.clearSearchHistory();
+                                renderHomeCollections();
+                            }).setNegativeButton(android.R.string.cancel,null).show())
+                .setNegativeButton(android.R.string.cancel,null).show();
+    }
 
     private void renderHomeRank() {
         LinearLayout row = findViewById(R.id.home_rank);
@@ -702,7 +730,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private String displayPart(String pos,String language) {
         if (pos == null) return "";
-        if (!"de".equals(language)) return localPartOfSpeech(pos);
+        if ("en".equals(language) || "ru".equals(language)) return localPartOfSpeech(pos);
         return java.util.Arrays.stream(pos.split(", ")).map(part -> {
             String local = localPartOfSpeech(part);
             return local.isEmpty() ? part : local;
@@ -806,7 +834,7 @@ public final class MainActivity extends AppCompatActivity {
                                 false,() -> { model.selectCollection(collection.id); renderPersonal(); });
                     }
                     var topics = model.curatedCollections.getValue();
-                    if (topics != null && !topics.isEmpty() && !germanStudy()) {
+                    if (topics != null && !topics.isEmpty() && englishStudy()) {
                         addSectionHeading(rows,getString(R.string.curated_collections));
                         for (var topic : topics) addCuratedRow(rows,topic);
                     }
@@ -864,7 +892,7 @@ public final class MainActivity extends AppCompatActivity {
     private void renderGuides(LinearLayout rows) {
         int selected = model.selectedGuide();
         if (selected != 0) {
-            for (var article : LearningGuides.ALL) if (article.title() == selected) {
+            for (var article : LearningGuides.ALL) if (article.title() == selected && article.available(model.studyLanguage())) {
                 ((TextView)findViewById(R.id.title)).setText(article.title());
                 addDetail(rows,getString(article.body()));
                 return;
@@ -880,6 +908,7 @@ public final class MainActivity extends AppCompatActivity {
                     renderPersonal();
                 }).setNegativeButton(android.R.string.cancel,null).show());
         for (var article : LearningGuides.ALL) {
+            if (!article.available(model.studyLanguage())) continue;
             if (guideCategory != null && article.category() != guideCategory) continue;
             navigationRow(rows,R.drawable.ic_rank_book,getString(article.title()),"",false,() -> {
                 model.selectGuide(article.title());

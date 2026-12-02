@@ -103,7 +103,8 @@ public final class FoundationViewModel extends ViewModel {
         }));
         personal = PersonalDatabase.open(context);
         preferences = context.getApplicationContext().getSharedPreferences("lexiflow-learning",Context.MODE_PRIVATE);
-        if ("de".equals(preferences.getString("studyLanguage",StudyLanguages.DEFAULT))) studyLanguage = "de";
+        String persistedLanguage = preferences.getString("studyLanguage",StudyLanguages.DEFAULT);
+        if (StudyLanguages.SUPPORTED.contains(persistedLanguage)) studyLanguage = persistedLanguage;
         assets = context.getApplicationContext().getAssets();
         edition = LocalDictionaryRepository.edition(context);
         studyDemo = edition.mockEntitlements();
@@ -120,13 +121,17 @@ public final class FoundationViewModel extends ViewModel {
             if (screen() == Screen.STUDY) state.set("screen", Screen.REVIEW.name());
         }
         if (screen() == Screen.STUDY_PREP) state.set("screen", Screen.REVIEW.name());
+        boolean verifyPersistedLanguage = screen()!=Screen.SEARCH || !StudyLanguages.DEFAULT.equals(persistedLanguage);
         worker.execute(() -> {
             try {
                 personal.recoverStudySessions(System.currentTimeMillis());
-                if ("de".equals(preferences.getString("studyLanguage",StudyLanguages.DEFAULT))) {
+                if (verifyPersistedLanguage) {
                     dictionary.load();
-                    if (!dictionary.installedLanguages().contains("de")) main.post(() -> {
-                        if (!disposed && "de".equals(studyLanguage)) useLanguage(StudyLanguages.DEFAULT);
+                    var available = dictionary.installedLanguages();
+                    main.post(() -> {
+                        if (!disposed && !available.isEmpty() && !available.contains(studyLanguage)) {
+                            useLanguage(StudyLanguages.availableOrFirst(studyLanguage,available));
+                        }
                     });
                 }
             } catch (RuntimeException failure) {
@@ -188,7 +193,7 @@ public final class FoundationViewModel extends ViewModel {
                 if (current != request) return;
                 if (completed.status() == DictionaryRepository.Status.AVAILABLE
                         && !dictionary.installedLanguages().contains(language)) {
-                    useLanguage(StudyLanguages.DEFAULT);
+                    useLanguage(StudyLanguages.availableOrFirst(language,dictionary.installedLanguages()));
                 } else dictionaryView.setValue(completed);
             });
         });
@@ -1176,6 +1181,18 @@ public final class FoundationViewModel extends ViewModel {
         var history = new java.util.LinkedHashSet<String>();
         history.add(value);
         history.addAll(searchHistory());
+        storeHistory(history);
+    }
+
+    void removeSearchHistory(String value) {
+        var history = new java.util.LinkedHashSet<>(searchHistory());
+        history.remove(value);
+        storeHistory(history);
+    }
+
+    void clearSearchHistory() { preferences.edit().remove("history."+studyLanguage).apply(); }
+
+    private void storeHistory(java.util.Collection<String> history) {
         var items = new org.json.JSONArray();
         for (String item : history) {
             if (items.length() == 8) break;

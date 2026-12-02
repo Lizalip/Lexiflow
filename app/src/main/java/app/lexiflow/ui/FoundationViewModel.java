@@ -68,11 +68,13 @@ public final class FoundationViewModel extends ViewModel {
     private boolean markingStudyKnown;
     private boolean studyDemo;
     private AppEdition edition = AppEdition.STANDARD;
+    private GuestAccount guestAccount;
     private boolean startingStudy;
     private boolean copyingCurated;
     private int preparationGeneration;
     private Screen preparationOrigin;
     private QuizSession preparedQuiz;
+    private StudySettings preparationSettings;
     private BiFunction<PersonalDatabase.Library,Long,List<PersonalDatabase.Exercise>> preparationLookup;
     private DictionaryView answerArticle;
     private String answerDraft = "";
@@ -103,6 +105,11 @@ public final class FoundationViewModel extends ViewModel {
         studyDemo = edition.mockEntitlements();
         main = new Handler(Looper.getMainLooper());
         worker = Executors.newSingleThreadExecutor();
+        if (edition == AppEdition.GUEST) {
+            guestAccount = new GuestAccount(context.getApplicationContext(),main,
+                    assignment -> assignmentWords(assignment) != null);
+            guestAccount.refresh();
+        }
         var restored = quiz();
         if (restored != null && restored.studyId() != null && !restored.saved()) {
             state.remove("quiz");
@@ -235,6 +242,7 @@ public final class FoundationViewModel extends ViewModel {
                 var snapshot = new PersonalView(target,collection,page,rowCount,savedCount,notesOnly,savedQuery,alphabetical,saved,
                         dictionary.sourceLanguages(entryIds),
                         target == Screen.VOCABULARY || target == Screen.COLLECTIONS || target == Screen.PROGRESS || target == Screen.REVIEW
+                                || target == Screen.PROFILE && guestAccount != null
                                 ? library.collections() : Collections.emptyList(),
                         target == Screen.REVIEW ? library.learningCounts(now) : null,
                         target == Screen.PROGRESS || target == Screen.PROFILE
@@ -371,6 +379,7 @@ public final class FoundationViewModel extends ViewModel {
     private void loadPreparation() {
         var lookup = preparationLookup;
         var settings = studySettings();
+        preparationSettings = settings;
         int generation = ++preparationGeneration;
         preparedQuiz = null;
         preparingStudy = true;
@@ -403,6 +412,7 @@ public final class FoundationViewModel extends ViewModel {
     boolean preparingStudy() { return preparingStudy || startingStudy; }
     boolean studyDemo() { return studyDemo; }
     AppEdition edition() { return edition; }
+    GuestAccount guestAccount() { return guestAccount; }
 
     boolean demoEditionChosen() { return preferences.getBoolean("demoEditionChosen",false); }
 
@@ -418,13 +428,16 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     StudySettings studySettings() {
-        if (!studyDemo || !preferences.getBoolean("quizDemoPremium",false)) return StudySettings.FREE;
+        if (!(studyDemo && preferences.getBoolean("quizDemoPremium",false))
+                && !(guestAccount != null && guestAccount.premium())) return StudySettings.FREE;
         return new StudySettings(true,preferences.getInt("quizLimit",20),preferences.getInt("quizCategories",StudySettings.ALL));
     }
 
     void setStudySettings(StudySettings settings) {
-        if (!studyDemo || screen() != Screen.STUDY_PREP || startingStudy) return;
-        var editor = preferences.edit().putBoolean("quizDemoPremium",settings.premium());
+        if (screen() != Screen.STUDY_PREP || startingStudy
+                || !(studyDemo || guestAccount != null && guestAccount.premium())) return;
+        var editor = preferences.edit();
+        if (studyDemo) editor.putBoolean("quizDemoPremium",settings.premium());
         if (settings.premium()) editor.putInt("quizLimit",settings.limit()).putInt("quizCategories",settings.categories());
         editor.apply();
         loadPreparation();
@@ -440,6 +453,11 @@ public final class FoundationViewModel extends ViewModel {
     void startPreparedStudy() {
         var draft = preparedQuiz;
         if (screen() != Screen.STUDY_PREP || draft == null || draft.finished() || preparingStudy()) return;
+        if (!studySettings().equals(preparationSettings)) {
+            loadPreparation();
+            quizUpdated.setValue(true);
+            return;
+        }
         startingStudy = true;
         worker.execute(() -> {
             long startedAt = System.currentTimeMillis();
@@ -775,7 +793,85 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     void copyCurated(CuratedCollections.Collection source,String name) {
-        if (copyingCurated || screen() != Screen.CURATED) return;
+        copySnapshot(name,app.lexiflow.data.StudyLanguages.DEFAULT,source.words(),Screen.CURATED);
+    }
+
+    void copyAssignment(GuestApi.Assignment source) {
+        // Resolve IDs on the dictionary worker before creating editable personal data.
+        worker.execute(() -> {
+            try {
+                var words = assignmentWords(source);
+                main.post(() -> {
+                    if (disposed || !guestAccount.state.getValue().assignments().contains(source)) return;
+                    if (words != null) copySnapshot(source.title(),source.language(),words,Screen.PROFILE);
+                    else notifyResult(R.string.guest_assignment_invalid);
+                });
+            } catch (RuntimeException failure) {
+                notifyResult(R.string.guest_assignment_invalid);
+            }
+        });
+    }
+
+    private List<CuratedCollections.Word> assignmentWords(GuestApi.Assignment source) {
+        dictionary.load();
+        if (!source.packageHash().equals(dictionary.corpusManifestSha256())
+                || !dictionary.installedLanguages().contains(source.language())) return null;
+        var result = new java.util.ArrayList<CuratedCollections.Word>();
+        for (var item : source.words()) {
+            var entry = dictionary.entry(item.entry());
+            if (entry == null || !source.language().equals(entry.language())) return null;
+            var sense = entry.senses().stream().filter(row -> row.id().equals(item.sense())).findFirst().orElse(null);
+            if (sense == null || ArticleDisplay.translations(sense,false).isEmpty()) return null;
+            result.add(new CuratedCollections.Word(entry,sense));
+        }
+        return result;
+    }
+
+    void createGuestAssignment(GuestApi.Link link,long collectionId) {
+        worker.execute(() -> {
+            try {
+                var library = personal.library();
+                var catalog = library.collections().stream().filter(row -> row.id == collectionId)
+                        .findFirst().orElseThrow();
+                var saved = library.collectionPage(collectionId,501,0);
+                var words = saved.stream().map(row -> new GuestApi.Word(row.entryId,row.senseId))
+                        .collect(java.util.stream.Collectors.toList());
+                String hash = dictionary.corpusManifestSha256();
+                if (words.isEmpty() || words.size()>500 || catalog.name.length()>120 || hash == null
+                        || assignmentWords(new GuestApi.Assignment("",catalog.name,link.id(),hash,
+                        catalog.targetLang,words,0,0)) == null) {
+                    notifyResult(R.string.guest_assignment_invalid);
+                    return;
+                }
+                var draft = new GuestApi.AssignmentDraft(catalog.name,link.id(),hash,catalog.targetLang,words);
+                main.post(() -> { if (!disposed) guestAccount.assign(draft); });
+            } catch (RuntimeException failure) {
+                notifyResult(R.string.guest_assignment_invalid);
+            }
+        });
+    }
+
+    void syncGuestAssignment(GuestApi.Assignment source) {
+        worker.execute(() -> {
+            try {
+                if (assignmentWords(source) == null) return;
+                int count = personal.runInTransaction(() -> {
+                    int learned = 0;
+                    for (var word : source.words()) {
+                        long saved = personal.library().savedId(word.entry(),word.sense());
+                        if (saved > 0 && personal.study().mastery(saved).known()) learned++;
+                    }
+                    return learned;
+                });
+                main.post(() -> { if (!disposed) guestAccount.sync(source,count); });
+            } catch (RuntimeException failure) {
+                notifyResult(R.string.guest_request_error);
+            }
+        });
+    }
+
+    private void copySnapshot(String name,String language,List<CuratedCollections.Word> words,Screen sourceScreen) {
+        if (copyingCurated || screen() != sourceScreen) return;
         copyingCurated = true;
         worker.execute(() -> {
             try {
@@ -785,16 +881,20 @@ public final class FoundationViewModel extends ViewModel {
                             .collect(java.util.stream.Collectors.toSet());
                     var collection = new PersonalDatabase.Collection();
                     collection.name = name;
+                    collection.targetLang = language;
                     for (int copy=2;names.contains(collection.name);copy++) {
                         collection.name = name + " (" + copy + ")";
                     }
                     long collectionId = library.create(collection);
                     if (collectionId <= 0) throw new IllegalStateException("Could not create collection");
                     long now = System.currentTimeMillis();
-                    for (var word : source.words()) {
+                    for (var word : words) {
                         var item = savedItem(word.entry(),word.sense());
                         long savedId = library.savedId(item.entryId,item.senseId);
-                        if (savedId <= 0) savedId = library.learn(item,now);
+                        if (savedId <= 0) {
+                            library.learn(item,now);
+                            savedId = library.savedId(item.entryId,item.senseId);
+                        }
                         var membership = new PersonalDatabase.Member();
                         membership.collectionId = collectionId;
                         membership.savedId = savedId;
@@ -804,9 +904,10 @@ public final class FoundationViewModel extends ViewModel {
                 });
                 main.post(() -> {
                     copyingCurated = false;
-                    if (disposed || screen() != Screen.CURATED) return;
+                    if (disposed || screen() != sourceScreen) return;
                     setCollection(id);
-                    show(Screen.COLLECTIONS);
+                    if (sourceScreen == Screen.PROFILE) open(Screen.COLLECTIONS);
+                    else show(Screen.COLLECTIONS);
                     studyNavigation.setValue(true);
                 });
             } catch (RuntimeException failure) {
@@ -892,6 +993,7 @@ public final class FoundationViewModel extends ViewModel {
 
 
     @Override protected void onCleared() {
+        if (guestAccount != null) guestAccount.close();
         if (worker != null) {
             disposed = true;
             ++request;

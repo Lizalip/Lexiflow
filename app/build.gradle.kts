@@ -71,6 +71,14 @@ android {
         buildTypes.getByName("debug").applicationIdSuffix = ".runtimecheck"
     }
     val debug = sourceSets.getByName("debug")
+    if (stage2Edition == "guest") {
+        debug.manifest.srcFile("src/stage2Guest/AndroidManifest.xml")
+        val api = providers.gradleProperty("lexiflow.guestApiOrigin").getOrElse("unconfigured")
+        val bot = providers.gradleProperty("lexiflow.guestBotUsername").getOrElse("unconfigured")
+        buildTypes.getByName("debug").manifestPlaceholders.putAll(mapOf(
+            "guestApiOrigin" to api, "guestBotUsername" to bot
+        ))
+    }
     if (researchProfile) {
         val suffix = when (stage2Edition) {
             "demo" -> ".stage2demo"

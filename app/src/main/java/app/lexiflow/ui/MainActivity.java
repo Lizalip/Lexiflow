@@ -132,6 +132,20 @@ public final class MainActivity extends AppCompatActivity {
             if (view != null && view.status() == DictionaryRepository.Status.LOADING) renderDictionary();
         });
         model.personalView.observe(this, view -> renderPersonal());
+        var account = model.guestAccount();
+        if (account != null) {
+            account.state.observe(this, state -> {
+                if (model.screen() == Screen.PROFILE) renderPersonal();
+            });
+            account.invitation.observe(this, link -> {
+                if (link == null) return;
+                account.invitation.setValue(null);
+                if (model.screen() != Screen.PROFILE) return;
+                var send = new android.content.Intent(android.content.Intent.ACTION_SEND)
+                        .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,link);
+                startActivity(android.content.Intent.createChooser(send,getString(R.string.guest_invite)));
+            });
+        }
         model.quizUpdated.observe(this, value -> renderPersonal());
         model.studyNavigation.observe(this, changed -> {
             if (Boolean.TRUE.equals(changed)) {
@@ -887,8 +901,7 @@ public final class MainActivity extends AppCompatActivity {
             addDetail(profile,getString(mode));
             addOutlineAction(profile,getString(R.string.demo_change_mode),this::chooseDemoEdition);
         } else if (model.edition() == AppEdition.GUEST) {
-            var profile = addBlock(rows,getString(R.string.guest_edition_title));
-            addDetail(profile,getString(R.string.guest_edition_description));
+            renderGuestProfile(rows);
         }
         var snapshot = model.personalView.getValue();
         if (snapshot != null && snapshot.screen() == Screen.PROFILE) {
@@ -905,6 +918,122 @@ public final class MainActivity extends AppCompatActivity {
                 .setId(R.id.profile_collections);
         navigationRow(rows,R.drawable.ic_settings,getString(R.string.settings),"",false,() -> open(Screen.SETTINGS))
                 .setId(R.id.profile_settings);
+    }
+
+    private void renderGuestProfile(LinearLayout rows) {
+        var guest = model.guestAccount();
+        var state = guest.state.getValue();
+        var account = state.account();
+        var profile = addBlock(rows,getString(account == null ? R.string.guest_edition_title : R.string.guest_account));
+        if (account == null) addDetail(profile,getString(R.string.guest_edition_description));
+        if (!guest.configured()) {
+            addDetail(profile,getString(R.string.guest_unconfigured));
+            return;
+        }
+        if (state.message() != 0) addDetail(profile,getString(state.message()));
+        if (account != null) {
+            addDetail(profile,account.name());
+            addDetail(profile,getString("teacher".equals(account.role()) ? R.string.guest_teacher : R.string.guest_student));
+            addDetail(profile,getString(account.premiumNow()
+                    ? (account.demoPayment() ? R.string.study_demo_premium : R.string.guest_premium)
+                    : R.string.study_free_mode));
+        }
+        if (state.busy()) {
+            addDetail(profile,getString(R.string.guest_request_in_progress));
+            return;
+        }
+        if (guest.bot() != null) {
+            addOutlineAction(profile,getString(R.string.guest_open_telegram),() -> openGuestTelegram(guest.bot()));
+        }
+        if (state.savedSession()) {
+            addOutlineAction(profile,getString(R.string.guest_refresh),guest::refresh);
+            addTextAction(profile,R.string.guest_logout,() -> new MaterialAlertDialogBuilder(this)
+                    .setMessage(R.string.guest_logout_confirm).setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(R.string.guest_logout,(dialog,which) -> guest.logout()).show());
+        } else {
+            addAction(profile,getString(R.string.guest_enter_code),this::guestCodeDialog);
+        }
+        if (account != null) renderGuestAssignments(rows,guest,state);
+    }
+
+    private void openGuestTelegram(String url) {
+        try {
+            startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)));
+        } catch (android.content.ActivityNotFoundException unavailable) {
+            Toast.makeText(this,R.string.guest_telegram_unavailable,Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void guestCodeDialog() {
+        var code = new EditText(this);
+        code.setSingleLine(true);
+        code.setSaveEnabled(false);
+        code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        var dialog = new MaterialAlertDialogBuilder(this).setTitle(R.string.guest_enter_code)
+                .setView(code).setMessage(R.string.guest_code_description)
+                .setPositiveButton(R.string.guest_connect,null).setNegativeButton(android.R.string.cancel,null).create();
+        dialog.setOnShowListener(ignored -> {
+            dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String value = code.getText().toString().trim();
+                if (!GuestApi.validCode(value)) {
+                    code.setError(getString(R.string.guest_invalid_code));
+                    return;
+                }
+                code.getText().clear();
+                model.guestAccount().exchange(value);
+                dialog.dismiss();
+            });
+        });
+        dialog.show();
+    }
+
+    private void renderGuestAssignments(LinearLayout rows,GuestAccount guest,GuestAccount.State state) {
+        boolean teacher = "teacher".equals(state.account().role());
+        if (teacher && !state.account().premiumNow()) return;
+        var lesson = addBlock(rows,getString(R.string.guest_assignments));
+        if (!teacher && state.links().isEmpty()) {
+            addOutlineAction(lesson,getString(R.string.guest_invite),guest::invite);
+        }
+        for (var link : state.links()) {
+            addDetail(lesson,link.name());
+            if (teacher) addOutlineAction(lesson,getString(R.string.guest_assign_collection),() -> chooseGuestCollection(link));
+            addTextAction(lesson,R.string.guest_revoke_link,() -> new MaterialAlertDialogBuilder(this)
+                    .setMessage(R.string.guest_revoke_confirm).setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(R.string.guest_revoke_link,(dialog,which) -> guest.revoke(link.id())).show());
+        }
+        if (state.assignments().isEmpty()) addDetail(lesson,getString(R.string.guest_no_assignments));
+        if (state.unavailable() > 0) addDetail(lesson,getString(R.string.guest_assignment_incompatible,state.unavailable()));
+        for (var assignment : state.assignments()) {
+            var detail = addBlock(rows,assignment.title());
+            addDetail(detail,getString(R.string.guest_assignment_progress,assignment.mastered(),assignment.words().size()));
+            if (teacher) {
+                addTextAction(detail,R.string.guest_revoke_assignment,() -> new MaterialAlertDialogBuilder(this)
+                        .setMessage(R.string.guest_revoke_assignment_confirm)
+                        .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.guest_revoke_assignment,
+                                (dialog,which) -> guest.revokeAssignment(assignment.id())).show());
+            } else {
+                addOutlineAction(detail,getString(R.string.curated_copy),() -> model.copyAssignment(assignment));
+                addTextAction(detail,R.string.guest_sync_progress,() -> model.syncGuestAssignment(assignment));
+            }
+        }
+    }
+
+    private void chooseGuestCollection(GuestApi.Link link) {
+        var state = model.personalView.getValue();
+        if (state == null || state.screen() != Screen.PROFILE || state.collections().isEmpty()) {
+            Toast.makeText(this,R.string.create_collection_first,Toast.LENGTH_SHORT).show();
+            return;
+        }
+        var names = state.collections().stream().map(row -> row.name).toArray(String[]::new);
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.guest_assign_collection)
+                .setItems(names,(picker,which) -> new MaterialAlertDialogBuilder(this)
+                        .setMessage(getString(R.string.guest_assign_confirm,names[which],link.name()))
+                        .setNegativeButton(android.R.string.cancel,null)
+                        .setPositiveButton(R.string.guest_assign_collection,
+                                (alert,option) -> model.createGuestAssignment(link,state.collections().get(which).id)).show())
+                .setNegativeButton(android.R.string.cancel,null).show();
     }
 
     private void renderProgress(LinearLayout rows,TextView heading,TextView body,FoundationViewModel.PersonalView state) {
@@ -1238,6 +1367,9 @@ public final class MainActivity extends AppCompatActivity {
         if (model.studyDemo()) {
             addDetail(rows,getString(settings.premium() ? R.string.study_demo_premium : R.string.study_free_mode));
             addTextAction(rows,R.string.study_demo_settings,this::studyDemoSettings);
+        } else if (settings.premium()) {
+            addTextAction(rows,R.string.quiz_select_length,this::chooseStudyLength);
+            addTextAction(rows,R.string.study_enabled_types,this::chooseStudyTypes);
         }
         if (model.preparingStudy()) {
             addDetail(rows,getString(R.string.study_loading_body));

@@ -65,8 +65,10 @@ public class DictionarySearchTest {
             assertEquals(List.of("exact","accent","prefix"),
                     ids(db,DictionarySearch.ranked("здание",true,true,"en")));
             assertEquals(List.of("german"),ids(db,DictionarySearch.ranked("здание",true,true,"de")));
-            assertEquals(List.of("exact","accent"),
+            assertEquals(List.of("exact","accent","prefix"),
                     ids(db,DictionarySearch.ranked("зда́ние",true,true,"en")));
+            assertEquals(List.of("exact","prefix","accent"),
+                    ids(db,DictionarySearch.ranked("здан",true,true,"en")));
             assertTrue(ids(db,DictionarySearch.ranked("иной",true,true,"en")).isEmpty());
             assertEquals(List.of("german"),ids(db,DictionarySearch.ranked("gebäude",false,true,"de")));
             assertTrue(ids(db,DictionarySearch.ranked("gebaude",false,true,"de")).isEmpty());

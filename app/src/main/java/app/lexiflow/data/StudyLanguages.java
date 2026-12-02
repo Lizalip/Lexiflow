@@ -12,4 +12,8 @@ public final class StudyLanguages {
             new LinkedHashSet<>(Arrays.asList(DEFAULT,"de","es","fr","it")));
 
     private StudyLanguages() {}
+
+    static String translationOf(String articleLanguage) {
+        return TRANSLATION.equals(articleLanguage) ? DEFAULT : TRANSLATION;
+    }
 }

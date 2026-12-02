@@ -5,6 +5,7 @@ import app.lexiflow.data.MasteryState.Direction;
 import app.lexiflow.data.MasteryState.Kind;
 import app.lexiflow.data.PersonalDatabase;
 import app.lexiflow.data.StudyJournal;
+import app.lexiflow.data.StudyLanguages;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -58,8 +59,9 @@ final class QuizFactory {
                 if (card.sourceAnswer) {
                     var reverse = new ArrayList<String>();
                     var seenHeadwords = new HashSet<String>();
-                    Direction answerLanguage = "en".equals(entry.language()) ? Direction.RU_TO_FOREIGN : Direction.FOREIGN_TO_RU;
-                    Direction cueLanguage = "en".equals(entry.language()) ? Direction.FOREIGN_TO_RU : Direction.RU_TO_FOREIGN;
+                    boolean foreign = StudyLanguages.SUPPORTED.contains(entry.language());
+                    Direction answerLanguage = foreign ? Direction.RU_TO_FOREIGN : Direction.FOREIGN_TO_RU;
+                    Direction cueLanguage = foreign ? Direction.FOREIGN_TO_RU : Direction.RU_TO_FOREIGN;
                     String cueKey = key(translation,cueLanguage);
                     for (var row : dictionary.quizCandidates(entry.language(),entry.pos(),entry.spelling(),translation)) {
                         String candidate = TranslationDisplay.russian(row.spelling());
@@ -74,13 +76,13 @@ final class QuizFactory {
                     add(pool,options(word,true,translation,spelling,Collections.singletonList(spelling),reverse,random));
                 }
             }
-            if (card.sourceAnswer && sense != null && "en".equals(entry.language())) {
+            if (card.sourceAnswer && sense != null && StudyLanguages.SUPPORTED.contains(entry.language())) {
                 if (settings.includes(Kind.MISSING_LETTERS) && !reveals(translation,spelling)) {
                     // The visible mask must identify exactly one spelling in the active dictionary.
                     for (int attempt=0;attempt<4;attempt++) {
                         String masked = mask(entry.spelling(),random);
                         if (masked == null) break;
-                        if (dictionary.uniqueEnglishMask(masked,entry.spelling())) {
+                        if (dictionary.uniqueStudyMask(masked,entry.spelling(),entry.language())) {
                             pool.add(question(word,Kind.MISSING_LETTERS,masked,entry.spelling(),
                                     Collections.emptyList(),translation,""));
                             break;
@@ -168,7 +170,7 @@ final class QuizFactory {
 
     static QuizSession.Question options(QuizSession.Word word,boolean reverse,String prompt,String correct,
                                         List<String> accepted,List<String> pool,Random random) {
-        var direction = "en".equals(word.language()) != reverse ? Direction.FOREIGN_TO_RU : Direction.RU_TO_FOREIGN;
+        var direction = QuizSession.choiceDirection(word.language(),reverse);
         var options = choiceList(correct,accepted,pool,prompt,direction,random);
         return options.isEmpty() ? null : new QuizSession.Question(word,reverse,prompt,correct,options,false);
     }

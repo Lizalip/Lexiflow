@@ -47,11 +47,15 @@ final class DictionarySearch {
             var variants = new ArrayList<>(stressVariants(plain));
             variants.remove(key);
             if (!key.equals(plain)) variants.add(plain);
-            if (!variants.isEmpty()) {
-                hits += " UNION ALL SELECT t.sense_id,'2'||t.search_key FROM translation t" + targetJoin
-                        +"WHERE t.language='ru' AND e.language=? AND t.search_key IN ("+slots(variants.size())+")";
+            for (String variant : variants) {
+                String variantEnd = SearchNormalization.prefixEnd(variant);
+                hits += " UNION ALL SELECT t.sense_id,(CASE WHEN t.search_key=? THEN '2' ELSE '5' END)"
+                        +"||t.search_key FROM translation t"+targetJoin
+                        +"WHERE t.language='ru' AND e.language=? AND "+range("t.search_key",variantEnd);
+                arguments.add(variant);
                 arguments.add(targetLanguage);
-                arguments.addAll(variants);
+                arguments.add(variant);
+                if (variantEnd != null) arguments.add(variantEnd);
             }
         }
         return selectHits(hits,reverse,arguments,bilingual);
@@ -97,7 +101,7 @@ final class DictionarySearch {
                 + (reverse ? "NULL" : "(SELECT min(f.spelling) FROM form f WHERE f.entry_id=e.id "
                    + "AND f.search_key=substr(g.best,2) AND substr(g.best,1,1) IN ('1','3'))")
                 + (bilingual ? ",e.language" : ",'en'")
-                + (bilingual && reverse ? ",substr(g.best,1,1)='2'" : ",0")
+                + (bilingual && reverse ? ",substr(g.best,1,1) IN ('2','5')" : ",0")
                 + ",(SELECT group_concat(wording,char(31)) FROM (SELECT DISTINCT t.wording FROM translation t"
                 + " WHERE t.sense_id=s.id" + (bilingual ? " AND t.language='ru'" : "") + " ORDER BY t.id LIMIT 3))"
                 + " FROM selected g JOIN sense s ON s.id=g.sense_id"

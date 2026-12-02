@@ -855,7 +855,8 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
 
     static StudySubject studySubject(SQLiteDatabase db, boolean bilingual, String entryId, String senseId,
                                      String targetLang) {
-        if (!"en".equals(targetLang)) return null;
+        if (!StudyLanguages.SUPPORTED.contains(targetLang)
+                || (!bilingual && !StudyLanguages.DEFAULT.equals(targetLang))) return null;
         String language = bilingual ? "e.language" : "'en'";
         try (Cursor entry = db.rawQuery("SELECT e.spelling," + language + " FROM entry e WHERE e.id=? "
                 + "AND (?='' OR EXISTS (SELECT 1 FROM sense s WHERE s.entry_id=e.id AND s.id=?))",
@@ -918,32 +919,43 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
         boolean bilingual = manifest.schema()==3;
         String sql = "SELECT DISTINCT t.wording FROM entry e JOIN sense s ON s.entry_id=e.id "
                 +"JOIN translation t ON t.sense_id=s.id WHERE e.search_key=?"
-                +(bilingual ? " AND e.language=?" : "");
+                +(bilingual ? " AND e.language=? AND t.language=?" : "");
         var result = new ArrayList<String>();
-        try (Cursor rows = database.rawQuery(sql,bilingual ? new String[]{key,language} : new String[]{key})) {
+        try (Cursor rows = database.rawQuery(sql,bilingual
+                ? new String[]{key,language,StudyLanguages.translationOf(language)} : new String[]{key})) {
             while (rows.moveToNext()) result.add(rows.getString(0));
         }
         return result;
     }
 
     public synchronized List<QuizCandidate> quizCandidates(String language,String pos,String spelling,String reversePrompt) {
-        if (database == null || (manifest.schema()!=3 && !"en".equals(language))) return Collections.emptyList();
+        if (database == null || (manifest.schema()!=3 && !StudyLanguages.DEFAULT.equals(language))) return Collections.emptyList();
         var result = new ArrayList<QuizCandidate>();
-        String languageFilter = manifest.schema()==3 ? " AND language=?" : "";
+        boolean bilingual = manifest.schema()==3;
+        String languageFilter = bilingual ? " AND language=?" : "";
         String key = SearchNormalization.normalize(spelling);
         String suppressMatches = reversePrompt == null ? "" : " AND NOT EXISTS (SELECT 1 FROM entry same "
                 +"JOIN sense sx ON sx.entry_id=same.id JOIN translation tx ON tx.sense_id=sx.id "
-                +"WHERE same.search_key=sampled.search_key AND replace(tx.search_key,char(769),'')=?)";
+                +"WHERE same.search_key=sampled.search_key"
+                +(bilingual ? " AND same.language=? AND tx.language=t.language" : "")
+                +" AND replace(tx.search_key,char(769),'')=?)";
         // Sample neighbouring indexed headwords first and wrap to the beginning of the dictionary.
         for (String range : new String[]{">=","<"}) {
             String sql = "SELECT sampled.spelling,t.wording,sampled.pos FROM (SELECT id,spelling,pos,search_key FROM entry "
                     +"WHERE search_key "+range+" ?"+languageFilter+" ORDER BY search_key LIMIT 36) sampled "
                     +"JOIN sense s ON s.entry_id=sampled.id JOIN translation t ON t.sense_id=s.id "
-                +"WHERE 1=1"+suppressMatches+" ORDER BY CASE WHEN sampled.pos=? THEN 0 ELSE 1 END,sampled.spelling LIMIT 72";
+                    +"WHERE "+(bilingual ? "t.language=?" : "1=1")+suppressMatches
+                    +" ORDER BY CASE WHEN sampled.pos=? THEN 0 ELSE 1 END,sampled.spelling LIMIT 72";
             var args = new ArrayList<String>();
             args.add(key);
-            if (manifest.schema()==3) args.add(language);
-            if (reversePrompt!=null) args.add(SearchNormalization.normalize(reversePrompt).replace("\u0301",""));
+            if (bilingual) {
+                args.add(language);
+                args.add(StudyLanguages.translationOf(language));
+            }
+            if (reversePrompt!=null) {
+                if (bilingual) args.add(language);
+                args.add(SearchNormalization.normalize(reversePrompt).replace("\u0301",""));
+            }
             args.add(pos==null ? "" : pos);
             try (Cursor rows = database.rawQuery(sql,args.toArray(new String[0]))) {
                 while (rows.moveToNext()) result.add(new QuizCandidate(rows.getString(0),rows.getString(1),rows.getString(2)));
@@ -952,11 +964,13 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
         return result;
     }
 
-    public synchronized boolean uniqueEnglishMask(String mask, String spelling) {
-        if (database == null) return false;
-        String language = manifest.schema() == 3 ? "language='en' AND " : "";
-        try (Cursor rows = database.rawQuery("SELECT DISTINCT search_key FROM entry WHERE " + language
-                + "search_key GLOB ? LIMIT 2", new String[]{SearchNormalization.normalize(mask).replace('_','?')})) {
+    public synchronized boolean uniqueStudyMask(String mask,String spelling,String language) {
+        if (database == null || !installedLanguages().contains(language)) return false;
+        boolean bilingual = manifest.schema() == 3;
+        String pattern = SearchNormalization.normalize(mask).replace('_','?');
+        try (Cursor rows = database.rawQuery("SELECT DISTINCT search_key FROM entry WHERE "
+                + (bilingual ? "language=? AND " : "") + "search_key GLOB ? LIMIT 2",
+                bilingual ? new String[]{language,pattern} : new String[]{pattern})) {
             return rows.moveToFirst() && rows.getString(0).equals(SearchNormalization.normalize(spelling))
                     && !rows.moveToNext();
         }

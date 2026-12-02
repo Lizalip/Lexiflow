@@ -84,7 +84,10 @@ def read_source(folder, output, pair, source, target):
             continue
         entry_id = f"{pair}:{VERSION}:{ordinal}"
         senses = []
-        for sense_ordinal, sense in enumerate(entry.iter(TEI + "sense"), 1):
+        source_senses = list(entry.iter(TEI + "sense"))
+        sense_ids = {sense: f"{entry_id}:{i}" for i, sense in enumerate(source_senses, 1)}
+        parents = {child: sense_ids[sense] for sense in source_senses for child in nodes(sense, "sense")}
+        for sense in source_senses:
             quotes = [quote for cit in nodes(sense, "cit")
                       if cit.get("type") == "trans" and cit.get(XML_LANG) == target
                       for quote in nodes(cit, "quote")]
@@ -94,7 +97,8 @@ def read_source(folder, output, pair, source, target):
                 # Preserve source notes and definitions for review with no inferred linkage.
                 rejected["senses_without_direct_translation"] += 1
             senses.append({
-                "id": f"{entry_id}:{sense_ordinal}",
+                "id": sense_ids[sense],
+                "parent_id": parents.get(sense),
                 "translations": translations,
                 "definitions_unreviewed": values(nodes(sense, "def")),
                 "pos": values(nodes(sense, "gramGrp/pos")),

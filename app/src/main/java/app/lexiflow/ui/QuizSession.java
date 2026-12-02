@@ -4,6 +4,7 @@ import app.lexiflow.data.PersonalDatabase.Library.QuizGrade;
 import app.lexiflow.data.MasteryState.Direction;
 import app.lexiflow.data.MasteryState.Kind;
 import app.lexiflow.data.ReviewScheduler;
+import app.lexiflow.data.StudyLanguages;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -41,7 +42,7 @@ final class QuizSession implements Serializable {
         Direction direction() {
             if (kind == Kind.WRITTEN_TRANSLATION) return Direction.RU_TO_FOREIGN;
             if (kind != Kind.CHOICE) return Direction.NEUTRAL;
-            return "en".equals(word.language()) != reverse ? Direction.FOREIGN_TO_RU : Direction.RU_TO_FOREIGN;
+            return choiceDirection(word.language(),reverse);
         }
 
         String snapshotPrompt() {
@@ -56,6 +57,11 @@ final class QuizSession implements Serializable {
         }
     }
     private record Attempt(Word word,boolean reverse,boolean correct,boolean neutral,boolean newlyKnown) implements Serializable {}
+
+    static Direction choiceDirection(String language,boolean reverse) {
+        return StudyLanguages.SUPPORTED.contains(language) != reverse
+                ? Direction.FOREIGN_TO_RU : Direction.RU_TO_FOREIGN;
+    }
 
     private final int limit;
     private final ArrayList<Question> queue;

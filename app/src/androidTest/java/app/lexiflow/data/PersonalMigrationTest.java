@@ -148,6 +148,12 @@ public class PersonalMigrationTest {
             assertEquals(unresolved, LocalDictionaryRepository.studySubject(db, true, "stable-ru", "", "en"));
             db.execSQL("INSERT INTO entry VALUES ('homograph','cat','en','cat')");
             assertEquals(unresolved, LocalDictionaryRepository.studySubject(db, true, "stable-ru", "sense-ru", "en"));
+            db.execSQL("INSERT INTO entry VALUES ('stable-de','Katze','de','katze')");
+            db.execSQL("INSERT INTO sense VALUES ('sense-de','stable-de')");
+            assertEquals(new LocalDictionaryRepository.StudySubject("de","stable-de","katze"),
+                    LocalDictionaryRepository.studySubject(db,true,"stable-de","sense-de","de"));
+            assertNull(LocalDictionaryRepository.studySubject(db,true,"stable-de","sense-de","en"));
+            assertNull(LocalDictionaryRepository.studySubject(db,true,"stable-en","sense-en","de"));
         }
     }
 

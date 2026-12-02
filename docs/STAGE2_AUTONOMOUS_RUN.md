@@ -12,7 +12,7 @@
 | F · примеры и упражнения | blocked | Загрузчик и 26 проверок источника готовы, нет допущенного набора |
 | G · демонстрационные сборки | verified | Отдельные package ID, 51 JVM-тест в каждом варианте |
 | H · Telegram и преподаватель | implemented | Клиент R07 собран, сквозной прогон ждёт устройства и настроенного HTTPS |
-| I · контрольные проверки и отчёт | in_progress | APK, хэши и фактические результаты |
+| I · контрольные проверки и отчёт | verified | 54 JVM-теста на вариант, 25 Python, подписи APK и corpus SHA-256 |
 
 ### A · обратный поиск
 
@@ -20,7 +20,7 @@
 
 На неизменённой эталонной базе проверены «здание», «зда́ние», «книга» — 7, 7 и 6 английских значений без повторяющихся ID. Для «здание» первый результат — building. SHA-256 базы и manifest совпали с R08. Offline Gradle прошёл за 1 минуту: 47 JVM-тестов, 0 ошибок и 64 предупреждения Lint, успешная проверка словаря и сборка двух APK. Android-тест обратного поиска собран; ADB сообщает `unauthorized` для Samsung SM-X516B, запуск отложен.
 
-APK `artifacts/stage2-marathon/LexiFlow-Stage2-A-researchcheck.apk`, пакет `app.lexiflow.researchcheck`, 79 179 346 байт, SHA-256 `5d688fb9955bbb96a39b61ca98e8703081de8ed427ec08701ee411715cb1f0d0`.
+APK `artifacts/stage2-marathon/A/LexiFlow-Stage2-A-researchcheck.apk`, пакет `app.lexiflow.researchcheck`, 79 179 346 байт, SHA-256 `5d688fb9955bbb96a39b61ca98e8703081de8ed427ec08701ee411715cb1f0d0`.
 
 ### B · воспроизводимая подготовка TEI
 
@@ -41,7 +41,7 @@ APK `artifacts/stage2-marathon/LexiFlow-Stage2-A-researchcheck.apk`, пакет 
 & telegram_bot/.venv/Scripts/python.exe research/prototypes/stage2_tei_staging.py `
   --archives research/data/interim/stage2-r01-freedict `
   --frequencies research/data/review/r01-frequency-20261129-212559-472565 `
-  --output research/data/review/stage2-tei-staging-20261202-v2
+  --output research/data/review/stage2-tei-staging-20261202-final
 ```
 
 ### C–D · озвучивание и статистика
@@ -50,7 +50,7 @@ APK `artifacts/stage2-marathon/LexiFlow-Stage2-A-researchcheck.apk`, пакет 
 
 Статистика использует сохранённые ответы и известные леммы из Room. «Все языки» объединяет дни по журналу, EN доступен как отдельный фильтр при активном пакете. У 30-дневного графика есть календарь с количеством ответов по доступному описанию дня. Книга на главном экране открывает статистику. Две линии по десять статусов используют предварительные продуктовые пороги, заданные в `LearningRanks`. Многоязычная линия зависит от числа известных лемм во втором по прогрессу языке и открывается от пяти. Ручная отметка влияет на число известных лемм, но не создаёт день занятия. Книга доступна в Free.
 
-Gradle прошёл за 34 секунды, 49 JVM-тестов, 0 ошибок и 64 предупреждения Lint, проверка словаря и сборка тестового APK. Проверку экранов и голосов на планшете ждёт авторизация ADB. APK `artifacts/stage2-marathon/LexiFlow-Stage2-D-researchcheck.apk`, пакет `app.lexiflow.researchcheck`, 79 185 793 байта, SHA-256 `51082bc999c4b5794dac6a5e020b566451761efabda4c03ec0f9c9db3e1406c1`.
+Gradle прошёл за 34 секунды, 49 JVM-тестов, 0 ошибок и 64 предупреждения Lint, проверка словаря и сборка тестового APK. Проверку экранов и голосов на планшете ждёт авторизация ADB. APK `artifacts/stage2-marathon/D/LexiFlow-Stage2-D-researchcheck.apk`, пакет `app.lexiflow.researchcheck`, 79 185 793 байта, SHA-256 `51082bc999c4b5794dac6a5e020b566451761efabda4c03ec0f9c9db3e1406c1`.
 
 ### E · подборки и статьи
 
@@ -58,13 +58,13 @@ Gradle прошёл за 34 секунды, 49 JVM-тестов, 0 ошибок 
 
 Из поиска открываются восемь локальных образовательных статей, включая три об английском. Категории «Все», «Языки» и «О приложении» отделяют материалы. Словарные данные и атрибуция в статьях слов остаются в исходном пакете.
 
-Все 27 связей подтверждены прямым запросом к SQLite только для чтения, `foreign_key_check` вернул пустой результат. Gradle прошёл за 22 секунды, 49 JVM-тестов, 0 ошибок и 64 предупреждения Lint. Android-сценарии навигации и копирования отложены. APK `artifacts/stage2-marathon/LexiFlow-Stage2-E-researchcheck.apk`, пакет `app.lexiflow.researchcheck`, 79 208 497 байт, SHA-256 `d3b3eaebcc4cbb6b2b8053aeca1ad227f15c56c91f28fa202cb97240bb22b4ea`.
+Все 27 связей подтверждены прямым запросом к SQLite только для чтения, `foreign_key_check` вернул пустой результат. Gradle прошёл за 22 секунды, 49 JVM-тестов, 0 ошибок и 64 предупреждения Lint. Android-сценарии навигации и копирования отложены. APK `artifacts/stage2-marathon/E/LexiFlow-Stage2-E-researchcheck.apk`, пакет `app.lexiflow.researchcheck`, 79 208 497 байт, SHA-256 `d3b3eaebcc4cbb6b2b8053aeca1ad227f15c56c91f28fa202cb97240bb22b4ea`.
 
 ### G · сборки для показа и гостя
 
 Отдельные debug-варианты собираются с `-Plexiflow.stage2Edition=demo` или `guest`, тем же валидатором и исходным словарём EN/RU. Demo предлагает Free или Demo Premium на первом запуске. Выбор ученика или преподавателя в Demo Premium хранится локально. Гость стартует в Free. Регистрация и назначения в контрольной сборке G недоступны. Режим Demo работает без регистрации и списаний.
 
-| APK в `artifacts/stage2-marathon` | Package ID | Байт | SHA-256 |
+| APK в `artifacts/stage2-marathon/G` | Package ID | Байт | SHA-256 |
 |---|---|---:|---|
 | `LexiFlow-Stage2-G-demo.apk` | `app.lexiflow.stage2demo` | 78 009 473 | `8d51f01771251a5289d9b05ecef6f18b10b13bf46aacc425a9693fb5972cd9d3` |
 | `LexiFlow-Stage2-G-guest.apk` | `app.lexiflow.stage2guest` | 78 009 477 | `c50fab0e2c2021d9faf1d8d6ed27033df5ea63fe8553b9a74b8baec8ed881f1d` |
@@ -77,7 +77,7 @@ Gradle прошёл за 34 секунды, 49 JVM-тестов, 0 ошибок 
 
 Необязательный APK-ресурс `reviewed-cues.json` привязывает проверенные задания к SHA-256 словарного manifest и ID значения. Загрузчик проверяет единственный допустимый ответ, диапазон слова в кодовых точках, источник и лицензию, отвлекающие варианты и отсутствие повторных ID. Письменный режим включается для отдельной проверенной подсказки. В собранных APK ресурса нет. Синтетический тестовый файл встроен только в Android-тест.
 
-Gradle researchcheck прошёл за 26 секунд, 51 JVM-тест, 0 ошибок и 64 предупреждения Lint. APK `artifacts/stage2-marathon/LexiFlow-Stage2-F-researchcheck.apk`, пакет `app.lexiflow.researchcheck`, 78 016 689 байт, SHA-256 `a4cd8c54d5d2acfa50961bac28f089ac4d71a48eb07c601e827b775eabb3d2d1`.
+Gradle researchcheck прошёл за 26 секунд, 51 JVM-тест, 0 ошибок и 64 предупреждения Lint. APK `artifacts/stage2-marathon/F/LexiFlow-Stage2-F-researchcheck.apk`, пакет `app.lexiflow.researchcheck`, 78 016 689 байт, SHA-256 `a4cd8c54d5d2acfa50961bac28f089ac4d71a48eb07c601e827b775eabb3d2d1`.
 
 ### H · интеграционный клиент существующего R07
 
@@ -87,7 +87,15 @@ Guest поддерживает переход в настроенного бот
 
 Существующий backend прошёл 25 Python-тестов на временных SQLite, включая схемы R07, повтор кода, отзыв доступа и ограничение прав. В обоих APK 53 JVM-теста, 0 ошибок и 64 предупреждения Lint. Тестовые APK собраны. Полный сценарий с Android, доверенным HTTPS и двумя тестовыми Telegram-аккаунтами открыт. Публичный сервер и бот не запускались.
 
-| APK в `artifacts/stage2-marathon` | Package ID | Байт | SHA-256 |
+| APK в `artifacts/stage2-marathon/H` | Package ID | Байт | SHA-256 |
 |---|---|---:|---|
 | `LexiFlow-Stage2-H-demo.apk` | `app.lexiflow.stage2demo` | 78 089 909 | `d4d70875c470a9ea6b4a3399ca016fd99f1651a6f529ac4c1066a4216945319d` |
 | `LexiFlow-Stage2-H-guest.apk` | `app.lexiflow.stage2guest` | 78 090 053 | `04c44df9aa510dd2e716a61ee9e67ab9f1496b0aa7395babc8fee1ca1d846648` |
+
+### I · итоговая стабилизация
+
+Обратный поиск добавляет индексируемые варианты ударения и для префиксов одиночных русских слов. На эталоне «здание», «зда́ние», «здан» и «книга» вернули по семь английских значений, несуществующий запрос вернул пустую выдачу. Повторных ID нет. Для контекста обучения выбор перевода и формы с пропущенными буквами используют язык записи. Фикстура проверяет раздельное сопоставление немецкого и английского значений. Иерархия значений в TEI имеет проверенные ссылки на родителей. Экран переключения языков ждёт допуска корпуса.
+
+Финальные Demo и Guest прошли `assembleDebug`, `testDebugUnitTest`, `lintDebug`, `assembleDebugAndroidTest` и `verifyResearchDictionary`. В каждом варианте 54 JVM-теста, 0 ошибок и 64 предупреждения Lint. Подписи и два package ID проверены Android SDK. Хэши базы и manifest внутри каждого APK совпали с эталоном. Android-устройство осталось в `unauthorized`, готового AVD не обнаружено. Тестовые APK собраны, инструментальных и ручных результатов за сеанс нет.
+
+Финальные файлы находятся в `artifacts/stage2-marathon/final`. [Итоговый отчёт](STAGE2_AUTONOMOUS_RUN_REPORT.md)

@@ -37,6 +37,15 @@ public class StudyExercisesTest {
         assertNotEquals("елка",StudyJournal.normalizedAnswer("Ёлка",Direction.FOREIGN_TO_RU));
     }
 
+    @Test public void supportedStudyLanguagesUseForeignDirectionsAndKeepLegacyRussianDirection() {
+        for (String code : List.of("en","de","fr","es","it")) {
+            assertEquals(Direction.FOREIGN_TO_RU,QuizSession.choiceDirection(code,false));
+            assertEquals(Direction.RU_TO_FOREIGN,QuizSession.choiceDirection(code,true));
+        }
+        assertEquals(Direction.RU_TO_FOREIGN,QuizSession.choiceDirection("ru",false));
+        assertEquals(Direction.FOREIGN_TO_RU,QuizSession.choiceDirection("ru",true));
+    }
+
     @Test public void masksKeepOriginalLettersAndRejectUnsupportedSpellings() {
         String masked = QuizFactory.mask("Book",random);
         assertTrue(masked.matches("B[o_k][o_k][o_k]"));

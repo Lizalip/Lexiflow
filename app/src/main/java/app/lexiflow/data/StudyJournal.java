@@ -169,11 +169,14 @@ public abstract class StudyJournal {
 
     @Query("SELECT count(*) FROM (SELECT sc.targetLang,sc.foreignLemma FROM saved_scope sc "
             + "LEFT JOIN mastery m ON m.savedId=sc.savedId WHERE sc.foreignLemma IS NOT NULL "
+            + "AND (:targetLang IS NULL OR sc.targetLang=:targetLang) "
             + "GROUP BY sc.targetLang,sc.foreignLemma HAVING max(CASE WHEN m.auto=1 OR m.manual=1 THEN 1 ELSE 0 END)=0 "
             + "AND max(CASE WHEN EXISTS (SELECT 1 FROM study_questions q "
             + "JOIN study_attempts a ON a.sessionId=q.sessionId AND a.questionId=q.questionId "
             + "WHERE q.savedId=sc.savedId AND q.tracksMastery=1) THEN 1 ELSE 0 END)=1)")
-    public abstract int learningLemmaCount();
+    public abstract int learningLemmaCount(String targetLang);
+
+    public int learningLemmaCount() { return learningLemmaCount(null); }
 
     @Query("SELECT EXISTS (SELECT 1 FROM saved_scope subject JOIN saved_scope known "
             + "ON known.targetLang=subject.targetLang AND known.foreignLemma=subject.foreignLemma "

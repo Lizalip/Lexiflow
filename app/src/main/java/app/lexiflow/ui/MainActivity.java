@@ -34,7 +34,6 @@ public final class MainActivity extends AppCompatActivity {
     private TextInputEditText query;
     private TextInputEditText savedQuery;
     private OfflinePronunciation pronunciation;
-    private final java.util.List<View> pronunciationControls = new java.util.ArrayList<>();
     private Integer restoredPersonalScroll;
     private final OnBackPressedCallback back = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() {
@@ -118,6 +117,10 @@ public final class MainActivity extends AppCompatActivity {
         findViewById(R.id.home_collections).setOnClickListener(v -> openCollection(0));
         model.dictionaryView.observe(this, view -> renderDictionary());
         model.homeCollections.observe(this, rows -> renderHomeCollections());
+        model.homeRanks.observe(this, ranks -> {
+            if (model.screen() == Screen.PROGRESS) renderPersonal();
+            else renderHomeRank();
+        });
         model.activation.observe(this,stage -> {
             var view = model.dictionaryView.getValue();
             if (view != null && view.status() == DictionaryRepository.Status.LOADING) renderDictionary();
@@ -219,6 +222,7 @@ public final class MainActivity extends AppCompatActivity {
         direction.setText(label);
         direction.setContentDescription(getString(R.string.direction_accessibility,getString(label)));
         renderHomeCollections();
+        renderHomeRank();
         var state = model.dictionaryView.getValue();
         if (state == null) return;
         if (screen == Screen.SETTINGS) {
@@ -249,7 +253,6 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         if (screen != Screen.SEARCH && screen != Screen.ENTRY) return;
-        pronunciationControls.clear();
         rows.removeAllViews();
         findViewById(R.id.screen_panel).setVisibility(View.VISIBLE);
         heading.setText(screen.heading);
@@ -322,6 +325,27 @@ public final class MainActivity extends AppCompatActivity {
             title.setMaxLines(1);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
+    }
+
+    private void renderHomeRank() {
+        LinearLayout row = findViewById(R.id.home_rank);
+        var ranks = model.homeRanks.getValue();
+        boolean show = ranks != null && model.screen() == Screen.SEARCH && model.query().trim().isEmpty();
+        row.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        row.removeAllViews();
+        var rank = ranks.general();
+        navigationRow(row,R.drawable.ic_rank_book,rankName(rank,R.array.learning_ranks),
+                rankProgress(rank,R.string.rank_more),false,() -> open(Screen.PROGRESS));
+    }
+
+    private String rankName(LearningRanks.Rank rank,int names) {
+        return rank.index() < 0 ? getString(R.string.rank_multilingual_pending)
+                : getResources().getStringArray(names)[rank.index()];
+    }
+
+    private String rankProgress(LearningRanks.Rank rank,int nextLevel) {
+        return rank.remaining() == 0 ? getString(R.string.rank_maximum) : getString(nextLevel,rank.remaining());
     }
 
     private int dictionaryLoadingLabel() {
@@ -588,20 +612,18 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void addPronunciation(LinearLayout line,String spelling,String language) {
-        if (!"en".equals(language)) return;
-        if (pronunciation == null) pronunciation = new OfflinePronunciation(this,this::updatePronunciationControls);
+        if (!app.lexiflow.data.StudyLanguages.SUPPORTED.contains(language)) return;
+        if (pronunciation == null) pronunciation = new OfflinePronunciation(this,() -> {});
         View icon = getLayoutInflater().inflate(R.layout.pronunciation_icon,line,false);
         icon.setContentDescription(getString(R.string.pronounce_spelling,spelling));
         icon.setOnClickListener(v -> {
-            if (!pronunciation.speak(spelling)) Toast.makeText(this,R.string.pronunciation_error,Toast.LENGTH_SHORT).show();
+            if (!pronunciation.available(language)) {
+                Toast.makeText(this,R.string.pronunciation_unavailable,Toast.LENGTH_SHORT).show();
+            } else if (!pronunciation.speak(spelling,language)) {
+                Toast.makeText(this,R.string.pronunciation_error,Toast.LENGTH_SHORT).show();
+            }
         });
-        pronunciationControls.add(icon);
-        icon.setVisibility(pronunciation.available() ? View.VISIBLE : View.GONE);
         line.addView(icon);
-    }
-
-    private void updatePronunciationControls() {
-        for (View control : pronunciationControls) control.setVisibility(pronunciation.available() ? View.VISIBLE : View.GONE);
     }
 
     private void addTextAction(LinearLayout rows,int label,Runnable action) {
@@ -630,7 +652,6 @@ public final class MainActivity extends AppCompatActivity {
         Screen screen = model.screen();
         if (screen == Screen.SEARCH || screen == Screen.ENTRY || screen == Screen.SETTINGS) return;
         LinearLayout rows = findViewById(R.id.results);
-        pronunciationControls.clear();
         rows.removeAllViews();
         findViewById(R.id.study_next).setVisibility(View.GONE);
         if (screen == Screen.PROFILE) {
@@ -777,14 +798,29 @@ public final class MainActivity extends AppCompatActivity {
         var stats = state.statistics();
         heading.setText(R.string.progress_library);
         body.setText(getString(R.string.progress_stage2_summary,stats.known(),stats.learning()));
+        var languages = new java.util.ArrayList<>(model.availableStatisticsLanguages());
+        if (!languages.isEmpty()) {
+            var selected = model.statisticsLanguage();
+            int position = languages.indexOf(selected) + 1;
+            var labels = new String[languages.size()+1];
+            labels[0] = getString(R.string.progress_all_languages);
+            for (int i=0;i<languages.size();i++) {
+                labels[i+1] = java.util.Locale.forLanguageTag(languages.get(i)).getDisplayLanguage(new java.util.Locale("ru"));
+            }
+            addOutlineAction(rows,labels[position],() -> new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.progress_language_filter).setSingleChoiceItems(labels,position,(dialog,which) -> {
+                        dialog.dismiss();
+                        model.filterStatistics(which == 0 ? null : languages.get(which-1));
+                    }).setNegativeButton(android.R.string.cancel,null).show());
+        }
         addDetail(rows,getString(R.string.progress_stage2_streaks,stats.currentStreak(),stats.bestStreak()));
         addDetail(rows,getString(R.string.progress_stage2_completed,stats.completed()));
         var activity = addBlock(rows,getString(R.string.progress_month));
+        var dateFormat = java.time.format.DateTimeFormatter.ofPattern("d MMM",new java.util.Locale("ru"));
         int maximum = stats.month().stream().mapToInt(LearningStatistics.Day::answers).max().orElse(0);
         if (maximum == 0) {
             addDetail(activity,getString(R.string.progress_month_empty));
         } else {
-            var dateFormat = java.time.format.DateTimeFormatter.ofPattern("d MMM",new java.util.Locale("ru"));
             var bars = new LinearLayout(this);
             bars.setGravity(android.view.Gravity.BOTTOM);
             bars.setBaselineAligned(false);
@@ -806,8 +842,48 @@ public final class MainActivity extends AppCompatActivity {
                 }
             });
         }
+        expandable(activity,R.string.progress_calendar,content -> renderActivityCalendar(content,stats.month(),dateFormat));
+        var ranks = model.homeRanks.getValue();
+        if (ranks != null) {
+            var rankBlock = addBlock(rows,getString(R.string.progress_ranks));
+            addDetail(rankBlock,rankName(ranks.general(),R.array.learning_ranks));
+            addDetail(rankBlock,rankProgress(ranks.general(),R.string.rank_more));
+            addDetail(rankBlock,rankName(ranks.multilingual(),R.array.multilingual_ranks));
+            addDetail(rankBlock,rankProgress(ranks.multilingual(),R.string.rank_more_multilingual));
+        }
         addDetail(rows,getString(R.string.progress_stage2_definition));
         addAction(rows,getString(R.string.study_home),() -> open(Screen.REVIEW));
+    }
+
+    private void renderActivityCalendar(LinearLayout rows,java.util.List<LearningStatistics.Day> days,
+                                        java.time.format.DateTimeFormatter dateFormat) {
+        int first = days.get(0).date().getDayOfWeek().getValue() - 1;
+        String[] weekdays = getResources().getStringArray(R.array.progress_weekdays);
+        for (int start=-7;start<first+days.size();start+=7) {
+            var week = new LinearLayout(this);
+            week.setBaselineAligned(false);
+            rows.addView(week);
+            for (int column=0;column<7;column++) {
+                int index = start + column - first;
+                var cell = new TextView(this);
+                cell.setGravity(android.view.Gravity.CENTER);
+                cell.setMinHeight(getResources().getDimensionPixelSize(R.dimen.activity_calendar_cell));
+                var params = new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f);
+                int gap = getResources().getDimensionPixelSize(R.dimen.activity_calendar_gap);
+                params.setMargins(gap,gap,gap,gap);
+                week.addView(cell,params);
+                if (start < 0) {
+                    cell.setText(weekdays[column]);
+                } else if (index >= 0 && index < days.size()) {
+                    var day = days.get(index);
+                    cell.setText(String.valueOf(day.date().getDayOfMonth()));
+                    cell.setContentDescription(getString(R.string.progress_calendar_day,dateFormat.format(day.date()),day.answers()));
+                    boolean active = day.answers() > 0;
+                    cell.setBackgroundColor(getColor(active ? R.color.editorial_accent : R.color.blue_pearl));
+                    cell.setTextColor(getColor(active ? R.color.on_editorial_accent : R.color.ink));
+                }
+            }
+        }
     }
 
     private String savedLabel(PersonalDatabase.Saved item) {

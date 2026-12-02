@@ -28,13 +28,13 @@ public class OfflinePronunciationTest {
         try {
             boolean replied = initialized.await(8,TimeUnit.SECONDS);
             instrumentation.runOnMainSync(() -> {
-                boolean available = pronunciation.get().available();
+                boolean available = pronunciation.get().available("en");
                 Log.i("LexiFlowOffline","engineReplied=" + replied + " localEnglishVoice=" + available);
             });
         } finally {
             instrumentation.runOnMainSync(() -> {
                 pronunciation.get().close();
-                assertFalse("availability must reset when the engine is closed",pronunciation.get().available());
+                assertFalse("availability must reset when the engine is closed",pronunciation.get().available("en"));
             });
         }
     }
@@ -48,14 +48,17 @@ public class OfflinePronunciationTest {
                 voice("e-accepted",Locale.US,false)
         ));
         var attempts = new ArrayList<String>();
-        assertTrue(OfflinePronunciation.activateOfflineEnglishVoice(voices,voice -> {
+        assertTrue(OfflinePronunciation.activateOfflineVoice(voices,"en",voice -> {
             attempts.add(voice.getName());
             return voice.getName().equals("e-accepted");
         }));
         assertEquals(Arrays.asList("d-rejected","e-accepted"),attempts);
-        assertFalse(OfflinePronunciation.activateOfflineEnglishVoice(null,voice -> true));
-        assertFalse(OfflinePronunciation.activateOfflineEnglishVoice(Collections.singleton(
-                voice("network-only",Locale.US,true)),voice -> true));
+        assertFalse(OfflinePronunciation.activateOfflineVoice(null,"en",voice -> true));
+        assertFalse(OfflinePronunciation.activateOfflineVoice(Collections.singleton(
+                voice("network-only",Locale.US,true)),"en",voice -> true));
+        assertTrue(OfflinePronunciation.activateOfflineVoice(voices,"ru",
+                voice -> voice.getName().equals("c-other-language")));
+        assertFalse(OfflinePronunciation.activateOfflineVoice(voices,"de",voice -> true));
     }
 
     private static Voice voice(String name,Locale locale,boolean network,String... features) {

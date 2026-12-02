@@ -76,6 +76,28 @@
     <string name="progress_stage2_definition">Лемма считается известной, если известно хотя бы одно её значение. Активность учитывается по сохранённым ответам Stage 2.</string>
     <string name="progress_day">%1$s · %2$d</string>
     <string name="progress_ready">Рекомендуем повторить: %1$d</string>
+    <string name="progress_language_filter">Язык статистики</string>
+    <string name="progress_all_languages">Все языки</string>
+    <string name="progress_calendar">Календарь занятий</string>
+    <string name="progress_calendar_day">%1$s. Ответов: %2$d</string>
+    <string name="progress_ranks">Статусы</string>
+    <string name="rank_more">До следующего статуса осталось лемм: %1$d</string>
+    <string name="rank_more_multilingual">До следующего статуса во втором по прогрессу языке осталось лемм: %1$d</string>
+    <string name="rank_multilingual_pending">Многоязычный статус пока закрыт</string>
+    <string name="rank_maximum">Достигнут высший статус</string>
+    <string-array name="progress_weekdays">
+        <item>Пн</item><item>Вт</item><item>Ср</item><item>Чт</item><item>Пт</item><item>Сб</item><item>Вс</item>
+    </string-array>
+    <string-array name="learning_ranks">
+        <item>Читатель предисловия</item><item>Охотник за словами</item><item>Хранитель закладок</item>
+        <item>Знаток полей</item><item>Мастер оглавления</item><item>Редактор черновиков</item>
+        <item>Смотритель словаря</item><item>Профессор сносок</item><item>Академик лемм</item><item>Почётный лексикограф</item>
+    </string-array>
+    <string-array name="multilingual_ranks">
+        <item>Знакомый двух библиотек</item><item>Двусторонняя закладка</item><item>Собиратель диакритики</item>
+        <item>Экскурсовод по алфавитам</item><item>Переводчик на полях</item><item>Коллекционер созвучий</item>
+        <item>Редактор параллельных текстов</item><item>Дипломат словарей</item><item>Ректор языковых кафедр</item><item>Куратор Вавилонской библиотеки</item>
+    </string-array>
     <string name="study_new_count">Учить новые слова · %1$d</string>
     <string name="study_add_sense">Учить значение %1$d</string>
     <string name="study_already_scheduled">Эта карточка уже запланирована. Время следующего повторения указано в разделе «Обучение».</string>
@@ -185,6 +207,7 @@
     <string name="save_entry">Сохранить статью</string>
     <string name="pronounce_offline">Произнести локальным голосом</string>
     <string name="pronunciation_error">Установленный голос не смог произнести статью</string>
+    <string name="pronunciation_unavailable">Офлайн-голос для этого языка пока недоступен</string>
     <string name="save_sense">Сохранить значение %1$d</string>
     <string name="personal_error">Не удалось обновить личный словарь</string>
     <string name="saved_heading">Сохранённые записи</string>

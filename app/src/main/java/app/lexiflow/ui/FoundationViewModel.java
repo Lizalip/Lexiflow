@@ -45,6 +45,7 @@ public final class FoundationViewModel extends ViewModel {
     private volatile boolean disposed;
     final MutableLiveData<DictionaryView> dictionaryView = new MutableLiveData<>();
     final MutableLiveData<List<PersonalDatabase.Collection>> homeCollections = new MutableLiveData<>();
+    final MutableLiveData<LearningRanks.Summary> homeRanks = new MutableLiveData<>();
     final MutableLiveData<LocalDictionaryRepository.ActivationStage> activation = new MutableLiveData<>();
     static final int PERSONAL_PAGE_SIZE = 50;
     static final int STUDY_ALL = 0, STUDY_NEW = 1, STUDY_DUE = 2;
@@ -109,7 +110,7 @@ public final class FoundationViewModel extends ViewModel {
                 notifyResult(R.string.personal_error);
             }
         });
-        if (screen() == Screen.SEARCH) refreshHomeCollections();
+        if (screen() == Screen.SEARCH || screen() == Screen.PROGRESS) refreshHomeCollections();
     }
 
     void refresh(boolean debounce) {
@@ -193,6 +194,7 @@ public final class FoundationViewModel extends ViewModel {
         boolean notesOnly = target == Screen.VOCABULARY && notesOnly();
         boolean alphabetical = target == Screen.VOCABULARY && alphabetical();
         boolean showMastery = masteryMode().shows(true);
+        String statisticsLanguage = statisticsLanguage();
         String savedQuery = target == Screen.VOCABULARY ? savedQuery() : "";
         worker.execute(() -> {
             try {
@@ -224,13 +226,16 @@ public final class FoundationViewModel extends ViewModel {
                         target == Screen.VOCABULARY || target == Screen.COLLECTIONS || target == Screen.PROGRESS || target == Screen.REVIEW
                                 ? library.collections() : Collections.emptyList(),
                         target == Screen.REVIEW ? library.learningCounts(now) : null,
-                        target == Screen.PROGRESS || target == Screen.PROFILE ? statistics(now) : null,mastery,
+                        target == Screen.PROGRESS || target == Screen.PROFILE
+                                ? statistics(now,target == Screen.PROGRESS ? statisticsLanguage : null) : null,mastery,
                         target == Screen.COLLECTIONS && collection != 0
                                 ? library.recentOutsideCollection(collection,PERSONAL_PAGE_SIZE) : Collections.emptyList(),
                         target == Screen.COLLECTIONS && collection == 0 ? collectionCounts(library) : Collections.emptyMap());
                 main.post(() -> {
                     if (disposed || target != screen() || collection != collection()
                             || requestedPage != personalPage(target)
+                            || (target == Screen.PROGRESS
+                            && !java.util.Objects.equals(statisticsLanguage,statisticsLanguage()))
                             || (target == Screen.VOCABULARY
                             && (notesOnly != notesOnly() || alphabetical != alphabetical()
                             || !savedQuery.equals(savedQuery())))) return;
@@ -250,12 +255,24 @@ public final class FoundationViewModel extends ViewModel {
         return counts;
     }
 
-    private LearningStatistics statistics(long now) {
+    java.util.Set<String> availableStatisticsLanguages() {
+        return dictionary == null ? Collections.emptySet() : dictionary.installedLanguages();
+    }
+
+    String statisticsLanguage() { return state.get("statisticsLanguage"); }
+
+    void filterStatistics(String language) {
+        if (language != null && !availableStatisticsLanguages().contains(language)) return;
+        state.set("statisticsLanguage",language);
+        refreshPersonal();
+    }
+
+    private LearningStatistics statistics(long now,String language) {
         var today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate();
         return personal.runInTransaction(() -> {
             var journal = personal.study();
-            return LearningStatistics.summarize(journal.knownLemmaCount(null),journal.learningLemmaCount(),
-                    journal.activityDays("0001-01-01","9999-12-31",null),today);
+            return LearningStatistics.summarize(journal.knownLemmaCount(language),journal.learningLemmaCount(language),
+                    journal.activityDays("0001-01-01","9999-12-31",language),today);
         });
     }
 
@@ -817,7 +834,7 @@ public final class FoundationViewModel extends ViewModel {
     private void show(Screen next) {
         if (screen() == Screen.STUDY_PREP && next != Screen.STUDY_PREP) discardPreparation();
         state.set("screen", next.name());
-        if (next == Screen.SEARCH && worker != null) refreshHomeCollections();
+        if ((next == Screen.SEARCH || next == Screen.PROGRESS) && worker != null) refreshHomeCollections();
         refresh(false);
     }
 
@@ -826,7 +843,15 @@ public final class FoundationViewModel extends ViewModel {
             try {
                 var collections = personal.library().collections();
                 var preview = new java.util.ArrayList<>(collections.subList(0,Math.min(collections.size(),3)));
-                main.post(() -> { if (!disposed) homeCollections.setValue(preview); });
+                var journal = personal.study();
+                var ranks = personal.runInTransaction(() -> LearningRanks.summarize(journal.knownLemmaCount(null),
+                        app.lexiflow.data.StudyLanguages.SUPPORTED.stream().map(journal::knownLemmaCount)
+                                .collect(java.util.stream.Collectors.toList())));
+                main.post(() -> {
+                    if (disposed) return;
+                    homeCollections.setValue(preview);
+                    homeRanks.setValue(ranks);
+                });
             } catch (RuntimeException failure) {
                 android.util.Log.w("LexiFlowDictionary","Could not load collection shortcuts",failure);
             }

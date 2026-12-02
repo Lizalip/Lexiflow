@@ -77,7 +77,9 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
     }
 
     @Override public Status status() { return status; }
-    @Override public Set<String> installedLanguages() { return status == Status.AVAILABLE ? LANGUAGES : Collections.emptySet(); }
+    @Override public Set<String> installedLanguages() {
+        return status == Status.AVAILABLE ? Collections.singleton(StudyLanguages.DEFAULT) : Collections.emptySet();
+    }
     public boolean isSynthetic() { return manifest != null && manifest.version().startsWith("synthetic-"); }
     public synchronized String corpusVersion() { return manifest == null ? null : manifest.version(); }
 
@@ -727,7 +729,12 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
     }
 
     @Override public synchronized List<Hit> search(String query, boolean reverse) {
-        if (database == null || query.codePointCount(0, query.length()) > 256) return Collections.emptyList();
+        return search(query,reverse,StudyLanguages.DEFAULT);
+    }
+
+    @Override public synchronized List<Hit> search(String query, boolean reverse, String studyLanguage) {
+        if (database == null || !installedLanguages().contains(studyLanguage)
+                || query.codePointCount(0, query.length()) > 256) return Collections.emptyList();
         String key;
         try {
             key = SearchNormalization.normalize(query);
@@ -736,7 +743,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
         }
         if (key.isEmpty()) return Collections.emptyList();
         boolean bilingual = manifest.schema()==3;
-        List<Hit> results = queryHits(DictionarySearch.ranked(key,reverse,bilingual));
+        List<Hit> results = queryHits(DictionarySearch.ranked(key,reverse,bilingual,studyLanguage));
         if (!bilingual && reverse && results.isEmpty() && manifest.research()) {
             var fallback = DictionarySearch.russianStressFallback(key);
             if (fallback != null) return queryHits(fallback);

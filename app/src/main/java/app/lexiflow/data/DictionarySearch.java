@@ -14,35 +14,43 @@ final class DictionarySearch {
     }
 
     static Query ranked(String key,boolean reverse,boolean bilingual) {
+        return ranked(key,reverse,bilingual,"en");
+    }
+
+    static Query ranked(String key,boolean reverse,boolean bilingual,String targetLanguage) {
         String end = SearchNormalization.prefixEnd(key);
-        String translations = range("search_key",end);
+        String translations = range("t.search_key",end);
         String entries = range("e.search_key",end);
         String forms = range("f.search_key",end);
         // Each priority is one ASCII digit. MIN chooses the priority and matching key together.
+        String targetJoin = " JOIN sense s ON s.id=t.sense_id JOIN entry e ON e.id=s.entry_id ";
         String hits = reverse
-                ? "SELECT sense_id,(CASE WHEN search_key=? THEN '" + (bilingual ? "1' ELSE '4" : "0' ELSE '1")
-                    + "' END)||search_key AS rank FROM translation WHERE " + translations + (bilingual ? " AND language='ru'" : "")
+                ? "SELECT t.sense_id,(CASE WHEN t.search_key=? THEN '0' ELSE '4' END)||t.search_key AS rank "
+                    + "FROM translation t" + (bilingual ? targetJoin : " ") + "WHERE " + translations
+                    + (bilingual ? " AND t.language='ru' AND e.language=?" : "")
                 : "SELECT s.id AS sense_id,(CASE WHEN e.search_key=? THEN '0' ELSE '2' END)||e.search_key AS rank "
                     + "FROM entry e JOIN sense s ON s.entry_id=e.id WHERE " + entries
-                    + (bilingual ? " AND e.language='en'" : "")
+                    + (bilingual ? " AND e.language=?" : "")
                     + " UNION ALL SELECT s.id,(CASE WHEN f.search_key=? THEN '1' ELSE '3' END)||f.search_key "
                     + "FROM form f JOIN sense s ON s.entry_id=f.entry_id "
-                    + (bilingual ? "JOIN entry e ON e.id=s.entry_id AND e.language='en' " : "")+"WHERE " + forms;
-        if (reverse && bilingual) {
-            hits += " UNION ALL SELECT s.id,(CASE WHEN e.search_key=? THEN '0' ELSE '3' END)||e.search_key "
-                    + "FROM entry e JOIN sense s ON s.entry_id=e.id WHERE e.language='ru' AND " + entries;
-        }
+                    + (bilingual ? "JOIN entry e ON e.id=s.entry_id " : "")+"WHERE " + forms
+                    + (bilingual ? " AND e.language=?" : "");
         List<String> arguments = new ArrayList<>();
-        for (int i = 0; i < (reverse && !bilingual ? 1 : 2); i++) {
+        for (int i = 0; i < (reverse ? 1 : 2); i++) {
             arguments.add(key);
             arguments.add(key);
             if (end != null) arguments.add(end);
+            if (bilingual) arguments.add(targetLanguage);
         }
         if (reverse && bilingual) {
-            var variants = stressVariants(key);
+            String plain = key.replace("\u0301","");
+            var variants = new ArrayList<>(stressVariants(plain));
+            variants.remove(key);
+            if (!key.equals(plain)) variants.add(plain);
             if (!variants.isEmpty()) {
-                hits += " UNION ALL SELECT sense_id,'2'||search_key FROM translation"
-                        +" WHERE language='ru' AND search_key IN ("+slots(variants.size())+")";
+                hits += " UNION ALL SELECT t.sense_id,'2'||t.search_key FROM translation t" + targetJoin
+                        +"WHERE t.language='ru' AND e.language=? AND t.search_key IN ("+slots(variants.size())+")";
+                arguments.add(targetLanguage);
                 arguments.addAll(variants);
             }
         }
@@ -83,15 +91,15 @@ final class DictionarySearch {
                 + " ORDER BY g.best,s.entry_id,s.position,s.id LIMIT 50)"
                 + " SELECT e.id,s.id,e.spelling,e.pos,s.position,"
                 + "(SELECT t.wording FROM translation t WHERE t.sense_id=s.id "
-                + (reverse ? (bilingual ? "AND (e.language='ru' OR t.search_key=substr(g.best,2)) "
-                                     : "AND t.search_key=substr(g.best,2) ") : "")
+                + (bilingual ? "AND t.language='ru' " : "")
+                + (reverse ? "AND t.search_key=substr(g.best,2) " : "")
                 + "ORDER BY t.search_key,t.wording,t.id LIMIT 1),"
                 + (reverse ? "NULL" : "(SELECT min(f.spelling) FROM form f WHERE f.entry_id=e.id "
                    + "AND f.search_key=substr(g.best,2) AND substr(g.best,1,1) IN ('1','3'))")
                 + (bilingual ? ",e.language" : ",'en'")
                 + (bilingual && reverse ? ",substr(g.best,1,1)='2'" : ",0")
                 + ",(SELECT group_concat(wording,char(31)) FROM (SELECT DISTINCT t.wording FROM translation t"
-                + " WHERE t.sense_id=s.id ORDER BY t.id LIMIT 3))"
+                + " WHERE t.sense_id=s.id" + (bilingual ? " AND t.language='ru'" : "") + " ORDER BY t.id LIMIT 3))"
                 + " FROM selected g JOIN sense s ON s.id=g.sense_id"
                 + " JOIN entry e ON e.id=s.entry_id ORDER BY g.best,e.id,s.position,s.id";
         return new Query(sql,arguments.toArray(new String[0]));

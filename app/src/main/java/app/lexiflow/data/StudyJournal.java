@@ -14,7 +14,6 @@ import androidx.room.Upsert;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -26,7 +25,6 @@ import app.lexiflow.data.MasteryState.Kind;
 
 @Dao
 public abstract class StudyJournal {
-    private static final List<String> LANGUAGES = Arrays.asList("en", "de", "es", "fr", "it");
     private static final Pattern EDGE_SPACES = Pattern.compile("^[\\p{Z}\\s]+|[\\p{Z}\\s]+$");
 
     @Entity(tableName = "saved_scope", foreignKeys = @ForeignKey(entity = PersonalDatabase.Saved.class,
@@ -239,7 +237,7 @@ public abstract class StudyJournal {
     }
 
     static void requireLanguage(String targetLang) {
-        if (!LANGUAGES.contains(targetLang)) throw new IllegalArgumentException("Invalid study language");
+        if (!StudyLanguages.SUPPORTED.contains(targetLang)) throw new IllegalArgumentException("Invalid study language");
     }
 
     boolean close(UUID id, CloseReason reason, long now, PersonalDatabase.Library library) {

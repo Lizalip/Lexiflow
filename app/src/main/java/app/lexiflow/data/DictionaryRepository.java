@@ -28,5 +28,6 @@ public interface DictionaryRepository {
     Status status();
     Set<String> installedLanguages();
     List<Hit> search(String query, boolean reverse);
+    List<Hit> search(String query, boolean reverse, String studyLanguage);
     Entry entry(String id);
 }

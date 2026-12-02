@@ -18,6 +18,10 @@ final class DictionarySearch {
     }
 
     static Query ranked(String key,boolean reverse,boolean bilingual,String targetLanguage) {
+        return ranked(key,reverse,bilingual,targetLanguage,false);
+    }
+
+    static Query ranked(String key,boolean reverse,boolean bilingual,String targetLanguage,boolean sensePos) {
         String end = SearchNormalization.prefixEnd(key);
         String translations = range("t.search_key",end);
         String entries = range("e.search_key",end);
@@ -58,7 +62,7 @@ final class DictionarySearch {
                 if (variantEnd != null) arguments.add(variantEnd);
             }
         }
-        return selectHits(hits,reverse,arguments,bilingual);
+        return selectHits(hits,reverse,arguments,bilingual,sensePos);
     }
 
     private static String range(String column,String end) {
@@ -70,7 +74,7 @@ final class DictionarySearch {
         if (variants.isEmpty()) return null;
         String hits = "SELECT sense_id,'0'||search_key AS rank FROM translation WHERE search_key IN ("
                 +slots(variants.size())+")";
-        return selectHits(hits,true,variants,false);
+        return selectHits(hits,true,variants,false,false);
     }
 
     private static List<String> stressVariants(String key) {
@@ -89,11 +93,11 @@ final class DictionarySearch {
         return String.join(",",Collections.nCopies(count,"?"));
     }
 
-    private static Query selectHits(String hits,boolean reverse,List<String> arguments,boolean bilingual) {
+    private static Query selectHits(String hits,boolean reverse,List<String> arguments,boolean bilingual,boolean sensePos) {
         String sql = "WITH hits AS (" + hits + "), grouped AS (SELECT sense_id,min(rank) AS best FROM hits GROUP BY sense_id),"
                 + " selected AS (SELECT g.sense_id,g.best FROM grouped g JOIN sense s ON s.id=g.sense_id"
                 + " ORDER BY g.best,s.entry_id,s.position,s.id LIMIT 50)"
-                + " SELECT e.id,s.id,e.spelling,e.pos,s.position,"
+                + " SELECT e.id,s.id,e.spelling,"+(sensePos ? "coalesce(s.pos,e.pos)" : "e.pos")+",s.position,"
                 + "(SELECT t.wording FROM translation t WHERE t.sense_id=s.id "
                 + (bilingual ? "AND t.language='ru' " : "")
                 + (reverse ? "AND t.search_key=substr(g.best,2) " : "")

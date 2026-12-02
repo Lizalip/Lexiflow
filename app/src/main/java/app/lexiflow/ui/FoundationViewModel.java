@@ -12,6 +12,7 @@ import app.lexiflow.data.LocalDictionaryRepository;
 import app.lexiflow.data.MasteryState;
 import app.lexiflow.data.PersonalDatabase;
 import app.lexiflow.data.StudyJournal;
+import app.lexiflow.data.StudyLanguages;
 import app.lexiflow.R;
 import java.util.List;
 import java.util.Map;
@@ -75,6 +76,8 @@ public final class FoundationViewModel extends ViewModel {
     private Screen preparationOrigin;
     private QuizSession preparedQuiz;
     private StudySettings preparationSettings;
+    private String preparationLanguage = StudyLanguages.DEFAULT;
+    private String studyLanguage = StudyLanguages.DEFAULT;
     private BiFunction<PersonalDatabase.Library,Long,List<PersonalDatabase.Exercise>> preparationLookup;
     private DictionaryView answerArticle;
     private String answerDraft = "";
@@ -100,6 +103,7 @@ public final class FoundationViewModel extends ViewModel {
         }));
         personal = PersonalDatabase.open(context);
         preferences = context.getApplicationContext().getSharedPreferences("lexiflow-learning",Context.MODE_PRIVATE);
+        if ("de".equals(preferences.getString("studyLanguage",StudyLanguages.DEFAULT))) studyLanguage = "de";
         assets = context.getApplicationContext().getAssets();
         edition = LocalDictionaryRepository.edition(context);
         studyDemo = edition.mockEntitlements();
@@ -119,6 +123,12 @@ public final class FoundationViewModel extends ViewModel {
         worker.execute(() -> {
             try {
                 personal.recoverStudySessions(System.currentTimeMillis());
+                if ("de".equals(preferences.getString("studyLanguage",StudyLanguages.DEFAULT))) {
+                    dictionary.load();
+                    if (!dictionary.installedLanguages().contains("de")) main.post(() -> {
+                        if (!disposed && "de".equals(studyLanguage)) useLanguage(StudyLanguages.DEFAULT);
+                    });
+                }
             } catch (RuntimeException failure) {
                 android.util.Log.w("LexiFlowStudy", "Could not recover study sessions", failure);
                 notifyResult(R.string.personal_error);
@@ -135,6 +145,7 @@ public final class FoundationViewModel extends ViewModel {
         final String entryId = state.get("entryId");
         final String senseId = selectedSense();
         final boolean reverse = reverse();
+        final String language = studyLanguage;
         final Screen screen = screen();
         if (screen == Screen.STUDY) {
             finishQuiz();
@@ -156,7 +167,8 @@ public final class FoundationViewModel extends ViewModel {
             try {
                 dictionary.load();
                 if (screen == Screen.SEARCH && text.trim().isEmpty()) refreshCuratedCollections();
-                List<DictionaryRepository.Hit> hits = screen == Screen.SEARCH ? dictionary.search(text,reverse) : Collections.emptyList();
+                List<DictionaryRepository.Hit> hits = screen == Screen.SEARCH
+                        ? dictionary.search(text,reverse,language) : Collections.emptyList();
                 DictionaryRepository.Entry entry = screen == Screen.ENTRY && entryId != null ? dictionary.entry(entryId) : null;
                 var sense = entry == null ? null : ArticleDisplay.selectedSense(entry,senseId);
                 boolean added = entry != null && isAdded(personal.library(),entry,sense);
@@ -172,12 +184,43 @@ public final class FoundationViewModel extends ViewModel {
                 result = new DictionaryView(DictionaryRepository.Status.ERROR,false,Collections.emptyList(),null,null);
             }
             DictionaryView completed = result;
-            main.post(() -> { if (current == request) dictionaryView.setValue(completed); });
+            main.post(() -> {
+                if (current != request) return;
+                if (completed.status() == DictionaryRepository.Status.AVAILABLE
+                        && !dictionary.installedLanguages().contains(language)) {
+                    useLanguage(StudyLanguages.DEFAULT);
+                } else dictionaryView.setValue(completed);
+            });
         });
         main.postDelayed(scheduled, debounce ? 250 : 0);
     }
 
-    boolean reverse() { return Boolean.TRUE.equals(state.get("reverse")); }
+    String studyLanguage() { return studyLanguage; }
+
+    boolean selectLanguage(String language) {
+        if (!availableStatisticsLanguages().contains(language)) return false;
+        if (language.equals(studyLanguage)) return true;
+        if ((quiz() != null && !quiz().saved()) || startingStudy || grading || recordingAnswer) {
+            notice.setValue(R.string.language_finish_study);
+            return false;
+        }
+        state.remove("quiz");
+        useLanguage(language);
+        return true;
+    }
+
+    private void useLanguage(String language) {
+        studyLanguage = language;
+        preferences.edit().putString("studyLanguage",language).apply();
+        setCollection(0);
+        personalView.setValue(null);
+        homeCollections.setValue(null);
+        show(Screen.SEARCH);
+    }
+
+    private String searchKey(String key) { return StudyLanguages.DEFAULT.equals(studyLanguage) ? key : key+"."+studyLanguage; }
+
+    boolean reverse() { return Boolean.TRUE.equals(state.get(searchKey("reverse"))); }
     MasteryDisplay.Mode masteryMode() {
         if (preferences == null) return MasteryDisplay.Mode.PERSONAL;
         return MasteryDisplay.Mode.valueOf(preferences.getString("masteryDisplay",MasteryDisplay.Mode.PERSONAL.name()));
@@ -192,9 +235,9 @@ public final class FoundationViewModel extends ViewModel {
         long saved = personal.library().savedId(entryId,senseId);
         return saved == 0 ? null : personal.study().mastery(saved);
     }
-    void toggleDirection() { state.set("reverse", !reverse()); setSearchScroll(0); refresh(false); }
-    int searchScroll() { Integer scroll = state.get("searchScroll"); return scroll == null ? 0 : scroll; }
-    void setSearchScroll(int scroll) { state.set("searchScroll",scroll); }
+    void toggleDirection() { state.set(searchKey("reverse"), !reverse()); setSearchScroll(0); refresh(false); }
+    int searchScroll() { Integer scroll = state.get(searchKey("searchScroll")); return scroll == null ? 0 : scroll; }
+    void setSearchScroll(int scroll) { state.set(searchKey("searchScroll"),scroll); }
     String selectedSense() { return state.get("senseId"); }
     void select(String entryId, String senseId) {
         state.set("entryId",entryId);
@@ -212,6 +255,7 @@ public final class FoundationViewModel extends ViewModel {
         boolean notesOnly = target == Screen.VOCABULARY && notesOnly();
         boolean alphabetical = target == Screen.VOCABULARY && alphabetical();
         boolean showMastery = masteryMode().shows(true);
+        String language = studyLanguage;
         String statisticsLanguage = statisticsLanguage();
         String savedQuery = target == Screen.VOCABULARY ? savedQuery() : "";
         worker.execute(() -> {
@@ -220,18 +264,16 @@ public final class FoundationViewModel extends ViewModel {
                 change.accept(library);
                 long now = System.currentTimeMillis();
                 int savedCount = target == Screen.VOCABULARY || target == Screen.PROGRESS || target == Screen.REVIEW
-                        ? library.savedCount() : 0;
+                        ? library.scopedSavedCount(language,false,null) : 0;
                 String pattern = savedPattern(savedQuery);
                 boolean filtered = notesOnly || pattern != null;
                 int rowCount = target == Screen.VOCABULARY
-                        ? (filtered ? library.filteredSavedCount(notesOnly,pattern) : savedCount)
+                        ? (filtered ? library.scopedSavedCount(language,notesOnly,pattern) : savedCount)
                         : target == Screen.COLLECTIONS && collection != 0 ? library.collectionSize(collection) : 0;
                 int page = Math.min(requestedPage, Math.max(0,(rowCount-1)/PERSONAL_PAGE_SIZE));
                 int offset = page * PERSONAL_PAGE_SIZE;
                 List<PersonalDatabase.Saved> saved = target == Screen.VOCABULARY
-                        ? (filtered || alphabetical
-                                ? library.filteredSavedPage(notesOnly,pattern,alphabetical,PERSONAL_PAGE_SIZE,offset)
-                                : library.savedPage(PERSONAL_PAGE_SIZE,offset))
+                        ? library.scopedSavedPage(language,notesOnly,pattern,alphabetical,PERSONAL_PAGE_SIZE,offset)
                         : target == Screen.COLLECTIONS && collection != 0
                         ? library.collectionPage(collection,PERSONAL_PAGE_SIZE,offset) : Collections.emptyList();
                 var entryIds = saved.stream().map(row -> row.entryId).collect(java.util.stream.Collectors.toSet());
@@ -243,15 +285,15 @@ public final class FoundationViewModel extends ViewModel {
                         dictionary.sourceLanguages(entryIds),
                         target == Screen.VOCABULARY || target == Screen.COLLECTIONS || target == Screen.PROGRESS || target == Screen.REVIEW
                                 || target == Screen.PROFILE && guestAccount != null
-                                ? library.collections() : Collections.emptyList(),
-                        target == Screen.REVIEW ? library.learningCounts(now) : null,
+                                ? library.collections(language) : Collections.emptyList(),
+                        target == Screen.REVIEW ? library.learningCounts(now,language) : null,
                         target == Screen.PROGRESS || target == Screen.PROFILE
                                 ? statistics(now,target == Screen.PROGRESS ? statisticsLanguage : null) : null,mastery,
                         target == Screen.COLLECTIONS && collection != 0
                                 ? library.recentOutsideCollection(collection,PERSONAL_PAGE_SIZE) : Collections.emptyList(),
                         target == Screen.COLLECTIONS && collection == 0 ? collectionCounts(library) : Collections.emptyMap());
                 main.post(() -> {
-                    if (disposed || target != screen() || collection != collection()
+                    if (disposed || target != screen() || collection != collection() || !language.equals(studyLanguage)
                             || requestedPage != personalPage(target)
                             || (target == Screen.PROGRESS
                             && !java.util.Objects.equals(statisticsLanguage,statisticsLanguage()))
@@ -306,12 +348,13 @@ public final class FoundationViewModel extends ViewModel {
         var entry = view.entry();
         var item = savedItem(entry,sense);
         boolean hasAnswer = !ArticleDisplay.translations(sense,false).isEmpty();
+        String language = studyLanguage;
         worker.execute(() -> {
             try {
                 var library = personal.library();
                 if (!isAdded(library,entry,sense)) {
-                    if (hasAnswer) library.learn(item,System.currentTimeMillis());
-                    else library.save(item);
+                    if (hasAnswer) library.learn(item,System.currentTimeMillis(),language);
+                    else library.save(item,language);
                 }
                 var mastery = sense == null ? null : savedMastery(entry.id(),sense.id());
                 main.post(() -> {
@@ -328,10 +371,11 @@ public final class FoundationViewModel extends ViewModel {
 
     void toggleManualKnown(DictionaryView view, DictionaryRepository.Sense sense) {
         if (worker == null || sense == null || view != dictionaryView.getValue() || screen() != Screen.ENTRY) return;
+        String language = studyLanguage;
         worker.execute(() -> {
             try {
                 boolean marked = !view.manualKnown();
-                personal.setManualKnown(savedItem(view.entry(),sense), dictionary, "en", marked, System.currentTimeMillis());
+                personal.setManualKnown(savedItem(view.entry(),sense), dictionary, language, marked, System.currentTimeMillis());
                 long savedId = personal.library().savedId(view.entry().id(),sense.id());
                 var mastery = personal.study().mastery(savedId);
                 main.post(() -> {
@@ -350,16 +394,18 @@ public final class FoundationViewModel extends ViewModel {
 
     void learn(PersonalDatabase.Saved item) {
         if (item.answer.trim().isEmpty() && item.custom.trim().isEmpty()) return;
+        String language = studyLanguage;
         prepareQuiz((library,now) -> {
-            long id = library.learn(item,now);
+            long id = library.learn(item,now,language);
             var exercise = library.quizExercise(id);
             return exercise == null ? Collections.emptyList() : Collections.singletonList(exercise);
         });
     }
 
     void startStudy(int mode,long collection) {
+        String language = studyLanguage;
         prepareQuiz((library,now) -> {
-            var queue = library.quizQueue(now,mode,collection,40);
+            var queue = library.quizQueue(now,mode,collection,40,language);
             if (mode != STUDY_NEW || collection != 0) return queue;
             var newWords = new java.util.ArrayList<PersonalDatabase.Exercise>();
             for (var card : queue) if (!personal.study().mastery(card.savedId).auto()) newWords.add(card);
@@ -371,6 +417,7 @@ public final class FoundationViewModel extends ViewModel {
         if (worker == null || screen() == Screen.STUDY_PREP || startingStudy || grading) return;
         if (canResumeStudy() || (quiz()!=null && !quiz().saved())) { navigateStudy(Screen.STUDY); return; }
         preparationOrigin = screen();
+        preparationLanguage = studyLanguage;
         preparationLookup = lookup;
         loadPreparation();
         navigateStudy(Screen.STUDY_PREP);
@@ -459,10 +506,11 @@ public final class FoundationViewModel extends ViewModel {
             return;
         }
         startingStudy = true;
+        String language = preparationLanguage;
         worker.execute(() -> {
             long startedAt = System.currentTimeMillis();
             try {
-                draft.attachStudy(personal.study().startSession("en",startedAt));
+                draft.attachStudy(personal.study().startSession(language,startedAt));
                 main.post(() -> {
                     startingStudy = false;
                     if (disposed) return;
@@ -591,12 +639,13 @@ public final class FoundationViewModel extends ViewModel {
         if (screen() != Screen.STUDY || quiz == null || !quiz.hasAnswer()
                 || article != answerArticle || sense == null || markingStudyKnown) return;
         var question = quiz.question();
+        String language = studyLanguage;
         markingStudyKnown = true;
         quizUpdated.setValue(true);
         worker.execute(() -> {
             try {
                 boolean marked = !article.manualKnown();
-                personal.setManualKnown(savedItem(article.entry(),sense),dictionary,"en",marked,System.currentTimeMillis());
+                personal.setManualKnown(savedItem(article.entry(),sense),dictionary,language,marked,System.currentTimeMillis());
                 long markedId = personal.library().savedId(article.entry().id(),sense.id());
                 var mastery = personal.study().mastery(markedId);
                 main.post(() -> {
@@ -639,6 +688,7 @@ public final class FoundationViewModel extends ViewModel {
 
     private void finishQuiz() {
         var quiz = quiz();
+        String language = studyLanguage;
         if (worker == null || quiz == null || !quiz.finished() || quiz.saved() || grading) return;
         Long startedAt = state.get("quizStartedAt");
         grading = true;
@@ -650,7 +700,7 @@ public final class FoundationViewModel extends ViewModel {
                 } else {
                     personal.closeStudy(quiz.studyId(),StudyJournal.CloseReason.COMPLETED,now);
                 }
-                Long next = personal.library().learningCounts(now).nextDue;
+                Long next = personal.library().learningCounts(now,language).nextDue;
                 main.post(() -> {
                     grading = false;
                     if (disposed || quiz != quiz()) return;
@@ -797,12 +847,17 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     void copyAssignment(GuestApi.Assignment source) {
+        if (!source.language().equals(studyLanguage)) {
+            notice.setValue(R.string.language_assignment_scope);
+            return;
+        }
         // Resolve IDs on the dictionary worker before creating editable personal data.
         worker.execute(() -> {
             try {
                 var words = assignmentWords(source);
                 main.post(() -> {
                     if (disposed || !guestAccount.state.getValue().assignments().contains(source)) return;
+                    if (!source.language().equals(studyLanguage)) return;
                     if (words != null) copySnapshot(source.title(),source.language(),words,Screen.PROFILE);
                     else notifyResult(R.string.guest_assignment_invalid);
                 });
@@ -828,10 +883,11 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     void createGuestAssignment(GuestApi.Link link,long collectionId) {
+        String language = studyLanguage;
         worker.execute(() -> {
             try {
                 var library = personal.library();
-                var catalog = library.collections().stream().filter(row -> row.id == collectionId)
+                var catalog = library.collections(language).stream().filter(row -> row.id == collectionId)
                         .findFirst().orElseThrow();
                 var saved = library.collectionPage(collectionId,501,0);
                 var words = saved.stream().map(row -> new GuestApi.Word(row.entryId,row.senseId))
@@ -877,7 +933,7 @@ public final class FoundationViewModel extends ViewModel {
             try {
                 long id = personal.runInTransaction(() -> {
                     var library = personal.library();
-                    var names = library.collections().stream().map(existing -> existing.name)
+                    var names = library.collections(language).stream().map(existing -> existing.name)
                             .collect(java.util.stream.Collectors.toSet());
                     var collection = new PersonalDatabase.Collection();
                     collection.name = name;
@@ -892,7 +948,7 @@ public final class FoundationViewModel extends ViewModel {
                         var item = savedItem(word.entry(),word.sense());
                         long savedId = library.savedId(item.entryId,item.senseId);
                         if (savedId <= 0) {
-                            library.learn(item,now);
+                            library.learn(item,now,language);
                             savedId = library.savedId(item.entryId,item.senseId);
                         }
                         var membership = new PersonalDatabase.Member();
@@ -919,7 +975,7 @@ public final class FoundationViewModel extends ViewModel {
         });
     }
 
-    private static String pageKey(Screen screen) { return "personalPage." + screen.name(); }
+    private String pageKey(Screen screen) { return searchKey("personalPage." + screen.name()); }
 
     private int personalPage(Screen screen) {
         Integer page = state.get(pageKey(screen));
@@ -940,13 +996,13 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     String savedQuery() {
-        String value = state.get("savedQuery");
+        String value = state.get(searchKey("savedQuery"));
         return value == null ? "" : value;
     }
 
     void setSavedQuery(String value) {
         if (value.equals(savedQuery())) return;
-        state.set("savedQuery",value);
+        state.set(searchKey("savedQuery"),value);
         state.set(pageKey(Screen.VOCABULARY),0);
         if (main == null) return;
         if (scheduledPersonalSearch != null) main.removeCallbacks(scheduledPersonalSearch);
@@ -1042,16 +1098,17 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     private void refreshHomeCollections() {
+        String language = studyLanguage;
         worker.execute(() -> {
             try {
-                var collections = personal.library().collections();
+                var collections = personal.library().collections(language);
                 var preview = new java.util.ArrayList<>(collections.subList(0,Math.min(collections.size(),3)));
                 var journal = personal.study();
                 var ranks = personal.runInTransaction(() -> LearningRanks.summarize(journal.knownLemmaCount(null),
                         app.lexiflow.data.StudyLanguages.SUPPORTED.stream().map(journal::knownLemmaCount)
                                 .collect(java.util.stream.Collectors.toList())));
                 main.post(() -> {
-                    if (disposed) return;
+                    if (disposed || !language.equals(studyLanguage)) return;
                     homeCollections.setValue(preview);
                     homeRanks.setValue(ranks);
                 });
@@ -1092,14 +1149,38 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     String query() {
-        String draft = state.get("query");
+        String draft = state.get(searchKey("query"));
         return draft == null ? "" : draft;
     }
 
     void setQuery(String query) {
         if (query.equals(query())) return;
         setSearchScroll(0);
-        state.set("query", query);
+        state.set(searchKey("query"), query);
         refresh(true);
+    }
+
+    List<String> searchHistory() {
+        if (preferences == null) return List.of();
+        var result = new java.util.ArrayList<String>();
+        try {
+            var items = new org.json.JSONArray(preferences.getString("history."+studyLanguage,"[]"));
+            for (int i=0;i<Math.min(items.length(),8);i++) result.add(items.getString(i));
+        } catch (org.json.JSONException invalid) { return List.of(); }
+        return result;
+    }
+
+    void recordSearch() {
+        String value = query().trim();
+        if (value.isEmpty()) return;
+        var history = new java.util.LinkedHashSet<String>();
+        history.add(value);
+        history.addAll(searchHistory());
+        var items = new org.json.JSONArray();
+        for (String item : history) {
+            if (items.length() == 8) break;
+            items.put(item);
+        }
+        preferences.edit().putString("history."+studyLanguage,items.toString()).apply();
     }
 }

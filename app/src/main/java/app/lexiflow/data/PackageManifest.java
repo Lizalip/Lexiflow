@@ -26,6 +26,7 @@ record PackageManifest(int format, int schema, String version, String unicode, S
                        Map<String,ContextLink> contexts,Map<String,List<EntryNote>> entryNotes,
                        Map<String,List<CefrLabel>> entryCefr,Map<String,List<UsageExample>> usageExamples) {
     static final String NORMALIZATION = "nfc-casefold-nfc-python-whitespace-v1";
+    static final String LANGUAGE_FIXTURE = "research-language-fixture";
     private static final String RESEARCH_POLICY = "research-local-v1";
     private static final String USAGE_EXTENSION = "entry_usage_examples";
     private static final String USAGE_SNAPSHOT = "f4b0e574f5b9f8bee0e8e59b6e4e9c762db2dbbc05a4f02c60f63ad586690dd1";
@@ -80,7 +81,8 @@ record PackageManifest(int format, int schema, String version, String unicode, S
     }
     record Attribution(Policy policy, String locator, String modification) {
         String displayCredit() {
-            return policy.credit() + " · " + policy.license() + "\n" + policy.source().url();
+            return policy.credit() + " · " + policy.license() + "\n" + policy.source().url()
+                    + ("FreeDict+WikDict (DE–RU)".equals(policy.source().name()) ? "\n" + policy.terms() : "");
         }
     }
     record EntryNote(String text,Attribution definition) {
@@ -116,9 +118,10 @@ record PackageManifest(int format, int schema, String version, String unicode, S
         if (timing != null) timing.accept("json_with_input",System.nanoTime()-started);
         int format = integer(root.get("package_format"));
         int schema = integer(root.get("schema_version"));
-        if ((format < 1 || format > 3) || (schema < 1 || schema > 3)
+        var pairs = schema == 4 ? List.of("en-ru","ru-en","de-ru","ru-de") : List.of("en-ru","ru-en");
+        if ((format < 1 || format > 3) || (schema < 1 || schema > 4)
                 || !NORMALIZATION.equals(root.get("normalization"))
-                || !Arrays.asList("en-ru","ru-en").equals(root.get("language_pairs"))) {
+                || !pairs.equals(root.get("language_pairs"))) {
             throw new UnsupportedOperationException("unsupported package");
         }
         String digest = requiredText(root.get("database_sha256"));
@@ -130,10 +133,23 @@ record PackageManifest(int format, int schema, String version, String unicode, S
                 || root.containsKey("entry_cefr") || root.containsKey(USAGE_EXTENSION)) {
             throw new JSONException("inconsistent research package markers");
         }
-        if ((format == 3 && !research) || ((schema == 3 || root.containsKey("entry_cefr")) && format != 3)
+        if ((format == 3 && !research) || ((schema >= 3 || root.containsKey("entry_cefr")) && format != 3)
                 || (root.containsKey("modifications") != (format == 3))
-                || (root.containsKey(USAGE_EXTENSION) && (schema!=3 || format!=3))) {
+                || (root.containsKey(USAGE_EXTENSION) && (schema<3 || format!=3))) {
             throw new JSONException("invalid modification table format");
+        }
+        if (schema == 4) {
+            var admission = object(root.get("german_admission"));
+            boolean fixture = LANGUAGE_FIXTURE.equals(version);
+            if (fixture ? !"synthetic_fixture".equals(admission.get("status"))
+                    || !Boolean.FALSE.equals(admission.get("apk_allowed"))
+                    : !"owner_approved".equals(admission.get("status"))
+                    || !Boolean.TRUE.equals(admission.get("apk_allowed"))
+                    || !version.endsWith("-approved") || requiredText(admission.get("license_text")).length()<1000) {
+                throw new JSONException("schema 4 package has no matching admission");
+            }
+        } else if (root.containsKey("german_admission")) {
+            throw new JSONException("German admission requires schema 4");
         }
         started = System.nanoTime();
         // Resolve receipt reuse only after the reader has consumed the entire document.

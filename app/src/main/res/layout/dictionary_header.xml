@@ -25,6 +25,12 @@
             android:layout_marginTop="@dimen/space_small" android:accessibilityHeading="true"
             android:text="@string/dictionary_greeting" android:textAppearance="@style/DictionaryGreeting" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/study_language" style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:minHeight="@dimen/action_touch_target" android:visibility="gone"
+            android:textColor="@color/on_burgundy" app:strokeColor="@color/hero_muted" />
+
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/query_box" style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent" android:layout_height="wrap_content"

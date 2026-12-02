@@ -16,7 +16,12 @@ public interface DictionaryRepository {
     record Form(String spelling,String attribution,String grammar) {}
     record SenseContext(String text, String ownerLocator, String definitionLocator, String attribution) {}
     record Sense(String id, int position, List<String> translations, List<Example> examples, String attribution,
-                 List<Metadata> metadata, SenseContext context) {}
+                 List<Metadata> metadata, SenseContext context,String pos,String parentSenseId) {
+        public Sense(String id,int position,List<String> translations,List<Example> examples,String attribution,
+                     List<Metadata> metadata,SenseContext context) {
+            this(id,position,translations,examples,attribution,metadata,context,null,null);
+        }
+    }
     record Entry(String id, String spelling, String pos, List<Sense> senses, String attribution,
                  List<Metadata> metadata,List<Form> forms,String language) {
         public Entry(String id,String spelling,String pos,List<Sense> senses,String attribution,

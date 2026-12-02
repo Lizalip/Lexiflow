@@ -7,7 +7,7 @@ public enum AppEdition {
     public static AppEdition fromPackage(String id,boolean debug) {
         if (!debug) return STANDARD;
         return switch (id) {
-            case "app.lexiflow.research", "app.lexiflow.researchcheck" -> RESEARCH;
+            case "app.lexiflow.research", "app.lexiflow.researchcheck", "app.lexiflow.languagecheck" -> RESEARCH;
             case "app.lexiflow.stage2demo" -> DEMO;
             case "app.lexiflow.stage2guest" -> GUEST;
             default -> STANDARD;

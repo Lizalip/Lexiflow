@@ -125,8 +125,8 @@ def load_inputs(base, staging, archives):
     return baseline, selected, frequencies, source, reverse, license_text
 
 
-def persistent_id(kind, locator):
-    return str(uuid5(NAMESPACE_URL, f'lexiflow/research/{ARCHIVES["deu-rus"]}/{kind}/{locator}'))
+def persistent_id(kind, locator, snapshot=ARCHIVES['deu-rus']):
+    return str(uuid5(NAMESPACE_URL, f'lexiflow/research/{snapshot}/{kind}/{locator}'))
 
 
 def usable(text):
@@ -134,11 +134,11 @@ def usable(text):
             and not any(token in text for token in ('[[', ']]', '{{', '}}', '\ufffd')))
 
 
-def compile_german(records, frequencies, source):
+def compile_german(records, frequencies, source, snapshot=ARCHIVES['deu-rus']):
     sources = {}
     entries, senses, translations, editorial = [], [], [], []
     rejected = Counter()
-    policy = dict(source=CORE_SOURCE, snapshot=ARCHIVES['deu-rus'], source_url=source['release_url'],
+    policy = dict(source=CORE_SOURCE, snapshot=snapshot, source_url=source['release_url'],
                   license_id=LICENSE, terms_url=LICENSE_URL,
                   attribution='FreeDict + WikDict · Deutsch–Русский 2025.11.23 · Karl Bartel (Maintainer) · '
                   'Wiktionary contributors via DBnary')
@@ -171,11 +171,11 @@ def compile_german(records, frequencies, source):
             continue
         for spelling in row['selected_spellings']:
             entry_locator = row['id'] + '/headword/' + quote(spelling, safe='')
-            entry = persistent_id('entry', entry_locator)
+            entry = persistent_id('entry', entry_locator,snapshot)
             entries.append((entry, spelling, ', '.join(row['pos']) or None, normalize(spelling), credit(entry_locator), 'de'))
             for position, (sense, quotes) in enumerate(retained, 1):
                 sense_locator = entry_locator + '/sense/' + sense['id']
-                identifier = persistent_id('sense', sense_locator)
+                identifier = persistent_id('sense', sense_locator,snapshot)
                 senses.append((identifier, entry, position, credit(sense_locator)))
                 for i, text in quotes:
                     ref = credit(f'{sense_locator}/quote/{i}')

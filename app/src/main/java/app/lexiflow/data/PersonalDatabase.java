@@ -155,6 +155,14 @@ public abstract class PersonalDatabase extends RoomDatabase {
         @Query("SELECT *" + SAVED_FILTER + " ORDER BY CASE WHEN :alphabetical THEN spelling END COLLATE NOCASE,"
                 + " id DESC LIMIT :limit OFFSET :offset")
         public abstract List<Saved> filteredSavedPage(boolean notesOnly,String pattern,boolean alphabetical,int limit,int offset);
+        private static final String SCOPED_FILTER = SAVED_FILTER
+                + " AND EXISTS (SELECT 1 FROM saved_scope sc WHERE sc.savedId=saved.id AND sc.targetLang=:language)";
+        @Query("SELECT count(*)" + SCOPED_FILTER)
+        public abstract int scopedSavedCount(String language,boolean notesOnly,String pattern);
+        @Query("SELECT *" + SCOPED_FILTER + " ORDER BY CASE WHEN :alphabetical THEN spelling END COLLATE NOCASE,"
+                + " id DESC LIMIT :limit OFFSET :offset")
+        public abstract List<Saved> scopedSavedPage(String language,boolean notesOnly,String pattern,
+                                                    boolean alphabetical,int limit,int offset);
         @Query("SELECT saved.* FROM members JOIN saved ON saved.id=members.savedId "
                 + "WHERE members.collectionId=:collection ORDER BY members.savedId DESC LIMIT :limit OFFSET :offset")
         public abstract List<Saved> collectionPage(long collection,int limit,int offset);
@@ -227,7 +235,12 @@ public abstract class PersonalDatabase extends RoomDatabase {
 
         @Transaction
         public long learn(Saved item,long now) {
-            long saved = save(item);
+            return learn(item,now,StudyLanguages.DEFAULT);
+        }
+
+        @Transaction
+        public long learn(Saved item,long now,String language) {
+            long saved = save(item,language);
             var card = new Card();
             card.savedId = saved == -1 ? savedId(item.entryId,item.senseId) : saved;
             card.due = now;
@@ -239,15 +252,16 @@ public abstract class PersonalDatabase extends RoomDatabase {
         private static final String LEARNED = "EXISTS (SELECT 1 FROM cards old JOIN review_events e ON e.cardId=old.id"
                 + " WHERE old.savedId=s.id)";
         private static final String HAS_ANSWER = "(trim(s.custom)<>'' OR (s.custom='' AND trim(s.answer)<>''))";
-        private static final String RECOMMENDED_EN = "EXISTS (SELECT 1 FROM saved_scope sc WHERE sc.savedId=s.id AND sc.targetLang='en') "
+        private static final String RECOMMENDED = "EXISTS (SELECT 1 FROM saved_scope sc WHERE sc.savedId=s.id AND sc.targetLang=:language) "
                 + "AND NOT EXISTS (SELECT 1 FROM mastery m WHERE m.savedId=s.id AND m.manual=1)";
         @Query("SELECT count(*) AS cards, count(CASE WHEN NOT learned THEN 1 END) AS unstudied,"
                 + "count(CASE WHEN learned THEN 1 END) AS studied,"
                 + "count(CASE WHEN learned AND due<=:now THEN 1 END) AS ready,"
                 + "min(CASE WHEN due>:now THEN due END) AS nextDue FROM (SELECT s.id,min(c.due) AS due,"
                 + LEARNED+" AS learned FROM saved s LEFT JOIN cards c ON c.savedId=s.id"
-                + " WHERE "+HAS_ANSWER+" AND "+RECOMMENDED_EN+" GROUP BY s.id)")
-        public abstract LearningCounts learningCounts(long now);
+                + " WHERE "+HAS_ANSWER+" AND "+RECOMMENDED+" GROUP BY s.id)")
+        public abstract LearningCounts learningCounts(long now,String language);
+        public LearningCounts learningCounts(long now) { return learningCounts(now,StudyLanguages.DEFAULT); }
 
         @Query("SELECT c.id FROM cards c WHERE c.savedId IS NOT NULL AND c.due<=:now "
                 + "AND (:mode=0 OR (:mode=1 AND NOT "+STUDIED+") OR (:mode=2 AND "+STUDIED+")) "
@@ -297,9 +311,10 @@ public abstract class PersonalDatabase extends RoomDatabase {
                 +"ORDER BY c.due,c.id LIMIT :limit")
         abstract List<Exercise> quizExercises(int mode,long collection,int limit,String targetLang);
 
-        @Query(EXERCISE+"WHERE c.due<=:now AND "+RECOMMENDED_EN
+        @Query(EXERCISE+"WHERE c.due<=:now AND "+RECOMMENDED
                 + " ORDER BY c.due,c.id LIMIT 1")
-        public abstract Exercise next(long now);
+        public abstract Exercise next(long now,String language);
+        public Exercise next(long now) { return next(now,StudyLanguages.DEFAULT); }
         @Query("SELECT count(*) FROM cards WHERE savedId IS NOT NULL") public abstract int cardCount();
         @Query("SELECT count(*) FROM cards WHERE savedId IS NOT NULL AND due<=:now") public abstract int dueCount(long now);
         @Query("SELECT count(*) FROM review_events") public abstract int reviewCount();

@@ -1,4 +1,13 @@
 <resources>
+    <string name="v4_dictionary_manifest_pin" translatable="false">disabled</string>
+    <string name="study_language">Язык изучения</string>
+    <string name="language_finish_study">Завершите или прервите текущее занятие в разделе обучения.</string>
+    <string name="language_assignment_scope">Выберите язык назначения в разделе поиска.</string>
+    <string name="search_history">Недавние запросы</string>
+    <string name="language_english">Английский</string>
+    <string name="language_german">Немецкий</string>
+    <string name="forward_search_de">DE → RU</string>
+    <string name="reverse_search_de">RU → DE</string>
     <string name="quiz_no_due">Пока нет слов к повторению.</string>
     <string name="quiz_no_new">Чтобы начать, добавьте новое слово из словаря.</string>
     <string name="quiz_length">До %1$d заданий</string>

@@ -29,7 +29,8 @@ public class OfflinePronunciationTest {
             boolean replied = initialized.await(8,TimeUnit.SECONDS);
             instrumentation.runOnMainSync(() -> {
                 boolean available = pronunciation.get().available("en");
-                Log.i("LexiFlowOffline","engineReplied=" + replied + " localEnglishVoice=" + available);
+                Log.i("LexiFlowOffline","engineReplied=" + replied + " localEnglishVoice=" + available
+                        + " localGermanVoice=" + pronunciation.get().available("de"));
             });
         } finally {
             instrumentation.runOnMainSync(() -> {
@@ -59,6 +60,10 @@ public class OfflinePronunciationTest {
         assertTrue(OfflinePronunciation.activateOfflineVoice(voices,"ru",
                 voice -> voice.getName().equals("c-other-language")));
         assertFalse(OfflinePronunciation.activateOfflineVoice(voices,"de",voice -> true));
+        voices.add(voice("german-network",Locale.GERMANY,true));
+        voices.add(voice("german-local",Locale.GERMANY,false));
+        assertTrue(OfflinePronunciation.activateOfflineVoice(voices,"de",
+                voice -> voice.getName().equals("german-local")));
     }
 
     private static Voice voice(String name,Locale locale,boolean network,String... features) {

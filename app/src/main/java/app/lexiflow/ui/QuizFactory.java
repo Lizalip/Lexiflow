@@ -45,12 +45,13 @@ final class QuizFactory {
             String spelling = TranslationDisplay.russian(entry.spelling());
             var word = new QuizSession.Word(card.id,card.savedId,card.due,card.intervalDays,spelling,
                     entry.language(),card.sourceAnswer,card.entryId,card.senseId,card.studied);
+            String pos = sense != null && sense.pos() != null ? sense.pos() : entry.pos();
             var pool = new ArrayList<QuizSession.Question>();
             if (settings.includes(Kind.CHOICE)) {
                 var accepted = new ArrayList<>(translations);
                 accepted.addAll(TranslationDisplay.alternatives(dictionary.quizKnownTranslations(entry.language(),entry.spelling())));
                 var forward = new ArrayList<String>();
-                for (var row : dictionary.quizCandidates(entry.language(),entry.pos(),entry.spelling(),null)) {
+                for (var row : dictionary.quizCandidates(entry.language(),pos,entry.spelling(),null)) {
                     if (!key(row.spelling(),Direction.NEUTRAL).equals(key(spelling,Direction.NEUTRAL))) {
                         forward.addAll(TranslationDisplay.alternatives(Collections.singletonList(row.translation())));
                     }
@@ -63,7 +64,7 @@ final class QuizFactory {
                     Direction answerLanguage = foreign ? Direction.RU_TO_FOREIGN : Direction.FOREIGN_TO_RU;
                     Direction cueLanguage = foreign ? Direction.FOREIGN_TO_RU : Direction.RU_TO_FOREIGN;
                     String cueKey = key(translation,cueLanguage);
-                    for (var row : dictionary.quizCandidates(entry.language(),entry.pos(),entry.spelling(),translation)) {
+                    for (var row : dictionary.quizCandidates(entry.language(),pos,entry.spelling(),translation)) {
                         String candidate = TranslationDisplay.russian(row.spelling());
                         if (!seenHeadwords.add(key(candidate,answerLanguage))) continue;
                         var candidateTranslations = TranslationDisplay.alternatives(

@@ -51,6 +51,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
     private final BiConsumer<String,Long> startupTiming;
     private final Consumer<ActivationStage> activationObserver;
     private volatile Status status = Status.MISSING;
+    private volatile Set<String> loadedStudyLanguages = Set.of();
     private SQLiteDatabase database;
     private PackageManifest manifest;
     private File openFolder;
@@ -78,9 +79,10 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
 
     @Override public Status status() { return status; }
     @Override public Set<String> installedLanguages() {
-        return status == Status.AVAILABLE ? Collections.singleton(StudyLanguages.DEFAULT) : Collections.emptySet();
+        return status == Status.AVAILABLE ? loadedStudyLanguages : Set.of();
     }
-    public boolean isSynthetic() { return manifest != null && manifest.version().startsWith("synthetic-"); }
+    public boolean isSynthetic() { return manifest != null && (manifest.version().startsWith("synthetic-")
+            || PackageManifest.LANGUAGE_FIXTURE.equals(manifest.version())); }
     public synchronized String corpusVersion() { return manifest == null ? null : manifest.version(); }
     public synchronized String corpusManifestSha256() { return openManifestDigest; }
 
@@ -129,8 +131,10 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
                 status = Status.MISSING;
             }
         } catch (UnsupportedOperationException incompatible) {
+            if (debug()) android.util.Log.w("LexiFlowDictionary","Incompatible dictionary",incompatible);
             activationFailure(Status.INCOMPATIBLE);
         } catch (JSONException | SQLiteException | IllegalArgumentException invalid) {
+            if (debug()) android.util.Log.w("LexiFlowDictionary","Invalid dictionary",invalid);
             activationFailure(Status.CORRUPTED);
         } catch (IOException failure) {
             activationFailure(Status.ERROR);
@@ -309,6 +313,12 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
     private SQLiteDatabase openValidated(File file, ParsedManifest parsed, String databaseDigest, boolean verified)
             throws IOException, JSONException {
         PackageManifest candidate = parsed.manifest();
+        if (candidate.schema() == 4 && (!debug()
+                || !parsed.digest().equals(context.getString(app.lexiflow.R.string.v4_dictionary_manifest_pin))
+                || PackageManifest.LANGUAGE_FIXTURE.equals(candidate.version())
+                != "app.lexiflow.languagecheck".equals(context.getPackageName()))) {
+            throw new UnsupportedOperationException("schema 4 package is not pinned for this build");
+        }
         if (candidate.research() != isResearchProfile(context)) {
             throw new UnsupportedOperationException("research package and application profile must match");
         }
@@ -350,11 +360,27 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
                 checkIndexColumns(opened,"example_parent","example","sense_id","id");
                 checkIndexColumns(opened,"example_translation_parent","example_translation","example_id","id");
             }
-            if (candidate.schema()==3) {
+            if (candidate.schema()>=3) {
                 checkIndexColumns(opened,"entry_language_search","entry","language","search_key","id");
                 checkIndexColumns(opened,"translation_language_search","translation","language","search_key","sense_id");
-                if (!"2".equals(scalar(opened,"SELECT count(DISTINCT language) FROM entry"))) {
+                if (!Integer.toString(candidate.schema()-1).equals(scalar(opened,"SELECT count(DISTINCT language) FROM entry"))) {
                     throw new SQLiteException("invalid bilingual direction");
+                }
+                if (candidate.schema()==4) {
+                    try (Cursor links = opened.rawQuery("PRAGMA foreign_key_list(sense)",null)) {
+                        var actual = new HashSet<String>();
+                        while (links.moveToNext()) actual.add(links.getString(2)+":"+links.getString(3)+":"+links.getString(4));
+                        if (links.getCount()!=2 || !Set.of("entry:entry_id:id","sense:parent_sense_id:id").equals(actual)) {
+                            throw new SQLiteException("invalid schema 4 sense relationships");
+                        }
+                    }
+                    if (!"0".equals(scalar(opened,"SELECT count(*) FROM sense s JOIN entry e ON e.id=s.entry_id "
+                            + "LEFT JOIN sense p ON p.id=s.parent_sense_id WHERE "
+                            + "(e.language<>'de' AND (s.pos IS NOT NULL OR s.parent_sense_id IS NOT NULL)) "
+                            + "OR (s.parent_sense_id IS NOT NULL AND "
+                            + "(p.id IS NULL OR p.entry_id<>s.entry_id OR p.position>=s.position))"))) {
+                        throw new SQLiteException("invalid German sense hierarchy");
+                    }
                 }
                 for (var examples : candidate.usageExamples().entrySet()) {
                     String entryId = examples.getKey();
@@ -374,7 +400,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
             checkIndex(opened,"entry_search","entry","id");
             checkIndex(opened,"translation_search","translation","sense_id");
             checkIndex(opened,"form_search","form","entry_id");
-            checkLink(opened,"sense","entry","entry_id");
+            if (candidate.schema()<4) checkLink(opened,"sense","entry","entry_id");
             checkLink(opened,"translation","sense","sense_id");
             checkLink(opened,"form","entry","entry_id");
             checkLink(opened,"example","sense","sense_id");
@@ -411,7 +437,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
     }
 
     static void checkTranslations(SQLiteDatabase db,PackageManifest candidate) throws JSONException {
-        boolean bilingual = candidate.schema()==3;
+        boolean bilingual = candidate.schema()>=3;
         try (Cursor rows = db.rawQuery("SELECT t.origin_attribution_id,t.attribution_id,s.attribution_id,e.attribution_id,"
                 + "t.wording,t.search_key" + (bilingual ? ",e.language,t.language" : "")
                 + " FROM translation t JOIN sense s ON s.id=t.sense_id JOIN entry e ON e.id=s.entry_id",null)) {
@@ -419,14 +445,28 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
                 var origin = candidate.attribution(rows.getString(0)).policy().source();
                 if (bilingual) {
                     String articleLanguage = rows.getString(6), translationLanguage = rows.getString(7);
-                    if (!LANGUAGES.contains(articleLanguage) || !LANGUAGES.contains(translationLanguage)
+                    boolean german = candidate.schema()==4 && "de".equals(articleLanguage);
+                    if (german ? !"ru".equals(translationLanguage)
+                            : !LANGUAGES.contains(articleLanguage) || !LANGUAGES.contains(translationLanguage)
                             || articleLanguage.equals(translationLanguage)) {
                         throw new SQLiteException("invalid bilingual direction");
                     }
-                    String snapshot = "ru".equals(articleLanguage)
+                    String snapshot = german ? (PackageManifest.LANGUAGE_FIXTURE.equals(candidate.version())
+                            ? "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+                            : "8bd193eeb058e65d9085beb7e90ef48e8ea7de16afaae4af637821c40de9ed4c")
+                            : "ru".equals(articleLanguage)
                             ? "9ab8e1a00c463f631e510899d20d26738b11af7b8cdddf8e44a396ba8349bfd5"
                             : "f3dadcc29d7df6e77edb13b98a2ba2c3fac002852eddd8b557637f0b13d39c39";
                     if (!snapshot.equals(origin.snapshot())) throw new JSONException("source does not own article language");
+                    if (german && !PackageManifest.LANGUAGE_FIXTURE.equals(candidate.version())) {
+                        var policy = candidate.attribution(rows.getString(0)).policy();
+                        if (!"FreeDict+WikDict (DE–RU)".equals(origin.name()) || !"CC BY-SA 3.0".equals(policy.license())
+                                || !"https://creativecommons.org/licenses/by-sa/3.0/legalcode".equals(policy.terms())
+                                || !origin.url().equals("https://download.freedict.org/dictionaries/deu-rus/2025.11.23/"
+                                    + "freedict-deu-rus-2025.11.23.src.tar.xz")) {
+                            throw new JSONException("unexpected German source or license");
+                        }
+                    }
                 }
                 for (int i = 1; i < 4; i++) {
                     var source = candidate.attribution(rows.getString(i)).policy().source();
@@ -450,7 +490,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
         var labels = candidate.entryCefr();
         if (notes.isEmpty() && labels.isEmpty()) return;
         int noteOwners = 0, labelOwners = 0;
-        String language = candidate.schema()==3 ? "language" : "'en'";
+        String language = candidate.schema()>=3 ? "language" : "'en'";
         try (Cursor row = db.rawQuery("SELECT id,attribution_id,search_key,pos,"+language+" FROM entry",null)) {
             while (row.moveToNext()) {
                 String entryId = row.getString(0);
@@ -528,7 +568,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
     }
 
     private static void checkPersistentIds(SQLiteDatabase db,PackageManifest candidate) throws JSONException {
-        boolean bilingual = candidate.schema()==3;
+        boolean bilingual = candidate.schema()>=3;
         String columns = bilingual ? "id,attribution_id," : "id,";
         MessageDigest digest = null;
         if (bilingual) {
@@ -728,6 +768,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
         openFolder = folder;
         DictionaryPackageStore.opened(folder);
         manifest = candidate.manifest();
+        loadedStudyLanguages = manifest.schema() == 4 ? Set.of("en","de") : Set.of(StudyLanguages.DEFAULT);
         openManifestDigest = candidate.digest();
         status = Status.AVAILABLE;
     }
@@ -746,8 +787,8 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
             return Collections.emptyList();
         }
         if (key.isEmpty()) return Collections.emptyList();
-        boolean bilingual = manifest.schema()==3;
-        List<Hit> results = queryHits(DictionarySearch.ranked(key,reverse,bilingual,studyLanguage));
+        boolean bilingual = manifest.schema()>=3;
+        List<Hit> results = queryHits(DictionarySearch.ranked(key,reverse,bilingual,studyLanguage,manifest.schema()==4));
         if (!bilingual && reverse && results.isEmpty() && manifest.research()) {
             var fallback = DictionarySearch.russianStressFallback(key);
             if (fallback != null) return queryHits(fallback);
@@ -779,12 +820,14 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
 
     @Override public synchronized Entry entry(String id) {
         if (database == null) return null;
-        String languageColumn = manifest.schema()==3 ? "language" : "'en'";
+        String languageColumn = manifest.schema()>=3 ? "language" : "'en'";
         try (Cursor entry = database.rawQuery("SELECT spelling,pos,attribution_id,"+languageColumn+" FROM entry WHERE id=?",new String[]{id})) {
             if (!entry.moveToFirst()) return null;
             String language = entry.getString(3);
             List<Sense> senses = new ArrayList<>();
-            try (Cursor rows = database.rawQuery("SELECT id,position,attribution_id FROM sense WHERE entry_id=? ORDER BY position",new String[]{id})) {
+            String details = manifest.schema()==4 ? ",pos,parent_sense_id" : ",NULL,NULL";
+            try (Cursor rows = database.rawQuery("SELECT id,position,attribution_id"+details
+                    +" FROM sense WHERE entry_id=? ORDER BY position",new String[]{id})) {
                 while (rows.moveToNext()) {
                     String sid = rows.getString(0);
                     List<String> translations = new ArrayList<>();
@@ -810,7 +853,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
                     SenseContext context = link == null ? null : new SenseContext(link.text(),link.owner().locator(),
                             link.definition().locator(),link.definition().displayCredit());
                     senses.add(new Sense(sid,rows.getInt(1),translations,examples,String.join("\n",credits),
-                            metadata(sid,true),context));
+                            metadata(sid,true),context,rows.getString(3),rows.getString(4)));
                 }
             }
             Set<Form> forms = new java.util.LinkedHashSet<>();
@@ -850,7 +893,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
     record StudySubject(String sourceLang, String foreignEntryId, String foreignLemma) {}
 
     synchronized StudySubject studySubject(String entryId, String senseId, String targetLang) {
-        return database == null ? null : studySubject(database, manifest.schema() == 3, entryId, senseId, targetLang);
+        return database == null ? null : studySubject(database, manifest.schema() >= 3, entryId, senseId, targetLang);
     }
 
     static StudySubject studySubject(SQLiteDatabase db, boolean bilingual, String entryId, String senseId,
@@ -864,7 +907,10 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
             if (!entry.moveToFirst()) return null;
             String source = entry.getString(1);
             if (targetLang.equals(source)) {
-                return new StudySubject(source, entryId, SearchNormalization.normalize(entry.getString(0)));
+                String spelling = entry.getString(0);
+                String lemma = "de".equals(source) ? java.text.Normalizer.normalize(spelling,java.text.Normalizer.Form.NFC)
+                        : SearchNormalization.normalize(spelling);
+                return new StudySubject(source, entryId, lemma);
             }
             if (bilingual && "ru".equals(source)) {
                 return russianStudySubject(db, entryId, senseId, targetLang);
@@ -901,7 +947,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
 
     public synchronized java.util.Map<String,String> sourceLanguages(Set<String> ids) {
         if (database==null || ids.isEmpty()) return Collections.emptyMap();
-        String language = manifest.schema()==3 ? "language" : "'en'";
+        String language = manifest.schema()>=3 ? "language" : "'en'";
         String slots = String.join(",",Collections.nCopies(ids.size(),"?"));
         var result = new java.util.HashMap<String,String>();
         try (Cursor rows = database.rawQuery("SELECT id,"+language+" FROM entry WHERE id IN ("+slots+")",
@@ -916,7 +962,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
     public synchronized List<String> quizKnownTranslations(String language,String spelling) {
         if (database == null) return Collections.emptyList();
         String key = SearchNormalization.normalize(spelling);
-        boolean bilingual = manifest.schema()==3;
+        boolean bilingual = manifest.schema()>=3;
         String sql = "SELECT DISTINCT t.wording FROM entry e JOIN sense s ON s.entry_id=e.id "
                 +"JOIN translation t ON t.sense_id=s.id WHERE e.search_key=?"
                 +(bilingual ? " AND e.language=? AND t.language=?" : "");
@@ -929,9 +975,9 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
     }
 
     public synchronized List<QuizCandidate> quizCandidates(String language,String pos,String spelling,String reversePrompt) {
-        if (database == null || (manifest.schema()!=3 && !StudyLanguages.DEFAULT.equals(language))) return Collections.emptyList();
+        if (database == null || (manifest.schema()<3 && !StudyLanguages.DEFAULT.equals(language))) return Collections.emptyList();
         var result = new ArrayList<QuizCandidate>();
-        boolean bilingual = manifest.schema()==3;
+        boolean bilingual = manifest.schema()>=3;
         String languageFilter = bilingual ? " AND language=?" : "";
         String key = SearchNormalization.normalize(spelling);
         String suppressMatches = reversePrompt == null ? "" : " AND NOT EXISTS (SELECT 1 FROM entry same "
@@ -966,7 +1012,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
 
     public synchronized boolean uniqueStudyMask(String mask,String spelling,String language) {
         if (database == null || !installedLanguages().contains(language)) return false;
-        boolean bilingual = manifest.schema() == 3;
+        boolean bilingual = manifest.schema() >= 3;
         String pattern = SearchNormalization.normalize(mask).replace('_','?');
         try (Cursor rows = database.rawQuery("SELECT DISTINCT search_key FROM entry WHERE "
                 + (bilingual ? "language=? AND " : "") + "search_key GLOB ? LIMIT 2",
@@ -1006,6 +1052,7 @@ public final class LocalDictionaryRepository implements DictionaryRepository {
             openFolder = null;
             openManifestDigest = null;
             manifest = null;
+            loadedStudyLanguages = Set.of();
             status = Status.MISSING;
         }
     }

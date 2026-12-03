@@ -33,7 +33,6 @@
     <string name="quiz_submit">Проверить</string>
     <string name="quiz_expected_answer">Правильный ответ — %1$s</string>
     <string name="quiz_completed_tasks">Заданий выполнено</string>
-    <string name="quiz_correct_tasks">Верных ответов</string>
     <string name="quiz_newly_known">Новых усвоенных слов</string>
     <string name="quiz_correct">Верно</string>
     <string name="quiz_incorrect">Попробуйте запомнить правильный вариант.</string>
@@ -84,10 +83,9 @@
     <string name="collection_add_recent">Недавно сохранённые слова</string>
     <string name="study_assess">Как вспомнили ответ?</string>
     <string name="progress_library">Мой словарь и обучение</string>
-    <string name="progress_stage2_summary">Известных лемм — %1$d · В изучении — %2$d</string>
+    <string name="progress_stage2_summary">Известных слов — %1$d · В изучении — %2$d</string>
     <string name="progress_stage2_streaks">Текущая серия — %1$d дн. · Лучшая — %2$d дн.</string>
-    <string name="progress_stage2_completed">Выполнено заданий — %1$d</string>
-    <string name="progress_stage2_definition">Лемма считается известной, если известно хотя бы одно её значение. Активность учитывается по сохранённым ответам Stage 2.</string>
+    <string name="progress_stage2_definition">Слово считается изученным, когда освоено хотя бы одно его значение. Слова считаются отдельно для каждого языка. Активность учитывает сохранённые ответы.</string>
     <string name="progress_ready">Рекомендуем повторить: %1$d</string>
     <string name="progress_language_filter">Язык статистики</string>
     <string name="progress_all_languages">Все языки</string>

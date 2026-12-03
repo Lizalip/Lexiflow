@@ -161,9 +161,9 @@ public class RealResearchFlowTest {
             assertEquals(2,finished.correct());
             assertEquals(1,finished.grades().get(0).rating());
             assertNotNull(finished.nextDue());
-            onView(withText(R.string.review_session_finished)).check(matches(isDisplayed()));
+            onView(withText(R.string.editorial_chapter_finished)).check(matches(isDisplayed()));
             onView(withId(R.id.summary_tasks)).check(matches(withText("3")));
-            onView(withId(R.id.summary_correct)).check(matches(withText("2")));
+            onView(withId(R.id.summary_correct)).check(matches(withText("1")));
             onView(withId(R.id.summary_words)).check(matches(withText("0")));
             onView(withText(startsWith("Точность"))).check(doesNotExist());
             assertNoReviewDate();
@@ -517,8 +517,8 @@ public class RealResearchFlowTest {
             result(hit).perform(scrollTo(),click());
             awaitDictionary(scenario,state -> state.entry()!=null,"CEFR article displayed");
             action(R.string.article_sources);
-            onView(withText(containsString("CEFR-J Wordlist Version 1.6"))).check(matches(isDisplayed()));
-            onView(withText(android.R.string.ok)).perform(click());
+            onView(withText(containsString("CEFR-J Wordlist Version 1.6"))).perform(scrollTo())
+                    .check(matches(isDisplayed()));
         }
     }
 

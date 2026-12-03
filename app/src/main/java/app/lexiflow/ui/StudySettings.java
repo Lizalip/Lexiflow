@@ -7,6 +7,14 @@ record StudySettings(boolean premium, int limit, int categories) {
     static final int BASE_TYPES = Category.CHOICE.bit() | Category.LETTERS.bit();
     static final StudySettings FREE = new StudySettings(false, 20, ALL);
 
+    static StudySettings restorePremium(int limit,int categories,boolean direct) {
+        int restoredLimit = limit == 10 || limit == 30 ? limit : 20;
+        int restoredCategories = categories & ALL;
+        if (restoredCategories == 0) restoredCategories = ALL;
+        if (direct && (restoredCategories & BASE_TYPES) == 0) restoredCategories = BASE_TYPES;
+        return new StudySettings(true,restoredLimit,restoredCategories);
+    }
+
     enum Category {
         CHOICE, WRITTEN, LETTERS, CONTEXT;
 

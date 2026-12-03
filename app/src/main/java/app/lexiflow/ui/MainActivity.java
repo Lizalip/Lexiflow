@@ -244,7 +244,8 @@ public final class MainActivity extends AppCompatActivity {
         } else {
             toolbar.setNavigationIcon(null);
         }
-        toolbar.getMenu().findItem(R.id.settings).setVisible(screen != Screen.SETTINGS && screen != Screen.STUDY_PREP);
+        toolbar.getMenu().findItem(R.id.settings).setVisible(screen != Screen.SETTINGS && screen != Screen.STUDY_PREP
+                && screen != Screen.FLASHCARDS);
         toolbar.getMenu().findItem(R.id.vocabulary_collections).setVisible(screen == Screen.VOCABULARY);
         toolbar.getMenu().findItem(R.id.vocabulary_display).setVisible(screen == Screen.VOCABULARY);
         navigation.setVisibility(nested ? View.GONE : View.VISIBLE);
@@ -252,7 +253,11 @@ public final class MainActivity extends AppCompatActivity {
             int id = screen == Screen.SEARCH ? R.id.search : screen == Screen.REVIEW ? R.id.review : R.id.profile;
             navigation.getMenu().findItem(id).setChecked(true);
         }
-        ((TextView) findViewById(R.id.title)).setText(screen.title);
+        TextView pageTitle = findViewById(R.id.title);
+        pageTitle.setText(screen.title);
+        boolean majorTitle = screen == Screen.PROFILE || screen == Screen.REVIEW;
+        pageTitle.setTextAppearance(majorTitle ? R.style.EditorialPageHeading : R.style.PageHeading);
+        pageTitle.setPadding(0,0,0,majorTitle ? dp(16) : 0);
         boolean showTitle = screen != Screen.SEARCH && screen != Screen.ENTRY && screen != Screen.STUDY
                 && (screen != Screen.COLLECTIONS || model.collection()==0);
         findViewById(R.id.title).setVisibility(showTitle ? View.VISIBLE : View.GONE);
@@ -438,7 +443,22 @@ public final class MainActivity extends AppCompatActivity {
         guide.setVisibility(show ? View.VISIBLE : View.GONE);
         guide.removeAllViews();
         if (show) {
-            addSectionHeading(guide,getString(R.string.editorial_home_guides));
+            var header = new LinearLayout(this);
+            header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            var heading = new TextView(this);
+            heading.setTextAppearance(R.style.PanelHeading);
+            heading.setTextSize(21);
+            heading.setAccessibilityHeading(true);
+            heading.setText(R.string.editorial_home_guides);
+            header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+            var all = addAction(header,R.layout.text_action_row,getString(R.string.guides_all),() -> {
+                model.selectGuide(0);
+                open(Screen.GUIDES);
+            });
+            all.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+            all.setContentDescription(getString(R.string.editorial_all_guides));
+            guide.addView(header);
+            guide.setPadding(0,dp(16),0,0);
             var scroll = new android.widget.HorizontalScrollView(this);
             scroll.setHorizontalScrollBarEnabled(false);
             var shelf = new LinearLayout(this);
@@ -448,10 +468,11 @@ public final class MainActivity extends AppCompatActivity {
                 if (!article.available(model.studyLanguage())) continue;
                 var tile = new LinearLayout(this);
                 tile.setOrientation(LinearLayout.VERTICAL);
-                var params = new LinearLayout.LayoutParams(dp(154),LinearLayout.LayoutParams.WRAP_CONTENT);
+                boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+                var params = new LinearLayout.LayoutParams(dp(tablet ? 210 : 160),-2);
                 params.setMarginEnd(dp(12));
                 shelf.addView(tile,params);
-                tile.addView(editorialImage(EditorialArt.guide(article.title()),-1,86,true));
+                tile.addView(editorialImage(EditorialArt.guide(article.title()),-1,tablet ? 130 : 100,true));
                 addDetail(tile,getString(article.title()));
                 tile.setFocusable(true);
                 tile.setOnClickListener(v -> {
@@ -459,10 +480,6 @@ public final class MainActivity extends AppCompatActivity {
                     open(Screen.GUIDES);
                 });
             }
-            addTextAction(guide,R.string.guides_title,() -> {
-                model.selectGuide(0);
-                open(Screen.GUIDES);
-            });
             if (!model.searchHistory().isEmpty()) addTextAction(guide,R.string.search_history,this::showSearchHistory);
         }
         var local = model.homeCollections.getValue();
@@ -522,17 +539,26 @@ public final class MainActivity extends AppCompatActivity {
         row.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) return;
         row.removeAllViews();
-        var card = new LinearLayout(this);
-        card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        var card = editorialCard(row,R.color.editorial_surface);
+        var content = new LinearLayout(this);
+        content.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        int padding = getResources().getDimensionPixelSize(R.dimen.space_medium);
+        content.setPadding(padding,padding,padding,padding);
         var labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
-        card.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        content.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         addDetail(labels,getString(R.string.editorial_your_rank));
         addRankProgress(labels,ranks.general(),false);
-        card.addView(editorialImage(EditorialArt.rank(false,ranks.general().index()),112,112,false));
+        boolean narrow = getResources().getConfiguration().screenWidthDp < 360
+                || getResources().getConfiguration().fontScale >= 1.4f;
+        if (narrow) {
+            content.setOrientation(LinearLayout.VERTICAL);
+            labels.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+        }
+        content.addView(editorialImage(EditorialArt.rank(false,ranks.general().index()),124,124,false));
+        card.addView(content);
         card.setFocusable(true);
         card.setOnClickListener(v -> open(Screen.PROGRESS));
-        row.addView(card);
     }
 
     private String rankName(LearningRanks.Rank rank,int names) {
@@ -551,9 +577,9 @@ public final class MainActivity extends AppCompatActivity {
     private android.widget.ImageView editorialImage(int image,int width,int height,boolean framed) {
         var view = new com.google.android.material.imageview.ShapeableImageView(this);
         view.setLayoutParams(new LinearLayout.LayoutParams(dp(width),dp(height)));
-        view.setScaleType(framed ? android.widget.ImageView.ScaleType.CENTER_CROP
-                : android.widget.ImageView.ScaleType.FIT_CENTER);
+        view.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         if (framed) {
+            view.setBackgroundColor(getColor(R.color.editorial_surface));
             view.setShapeAppearanceModel(view.getShapeAppearanceModel().toBuilder()
                     .setAllCornerSizes(dp(12)).build());
         }
@@ -563,12 +589,25 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void addRankProgress(LinearLayout rows,LearningRanks.Rank rank,boolean multilingual) {
-        addSectionHeading(rows,rankName(rank,multilingual ? R.array.multilingual_ranks : R.array.learning_ranks));
-        addDetail(rows,rankProgress(rank,multilingual ? R.string.rank_more_multilingual : R.string.rank_more));
+        var title = inflateArticleDetail(rows);
+        title.setTextAppearance(R.style.PanelHeading);
+        title.setTextSize(22);
+        title.setAccessibilityHeading(true);
+        title.setText(rankName(rank,multilingual ? R.array.multilingual_ranks : R.array.learning_ranks));
+        rows.addView(title);
+        var remaining = inflateArticleDetail(rows);
+        remaining.setTypeface(remaining.getTypeface(),android.graphics.Typeface.BOLD);
+        remaining.setText(rankProgress(rank,multilingual ? R.string.rank_more_multilingual : R.string.rank_more));
+        rows.addView(remaining);
         var bar = new com.google.android.material.progressindicator.LinearProgressIndicator(this);
+        bar.setTrackColor(getColor(R.color.editorial_divider));
+        bar.setTrackThickness(dp(5));
+        bar.setTrackCornerRadius(dp(2));
         bar.setMax(100);
         bar.setProgress(LearningRanks.percent(rank,multilingual));
-        rows.addView(bar,new LinearLayout.LayoutParams(-1,-2));
+        var params = new LinearLayout.LayoutParams(-1,-2);
+        params.topMargin = dp(8);
+        rows.addView(bar,params);
     }
 
     private int dictionaryLoadingLabel() {
@@ -655,8 +694,9 @@ public final class MainActivity extends AppCompatActivity {
         }
         var levels = metadataValues(metadata,"cefr");
         if (!levels.isEmpty()) addSectionHeading(rows,getString(R.string.article_level,String.join(" · ",levels)));
-        addTextAction(rows,R.string.article_sources,() -> showArticleSources(entry));
-        if (sense != null) addTextAction(rows,view.manualKnown() ? R.string.study_unmark_known : R.string.study_mark_known,
+        var credits = articleCredits(entry);
+        if (!credits.isEmpty()) expandable(rows,R.string.article_sources,content -> addDetail(content,credits));
+        if (sense != null) addOutlineAction(rows,getString(view.manualKnown() ? R.string.study_unmark_known : R.string.study_mark_known),
                 () -> {
                     if (inStudy) model.toggleStudyKnown(view,sense);
                     else model.toggleManualKnown(view,sense);
@@ -783,25 +823,31 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void expandable(LinearLayout rows,int title,java.util.function.Consumer<LinearLayout> fill) {
+        var card = editorialCard(rows,R.color.editorial_surface);
+        var stack = new LinearLayout(this);
+        stack.setOrientation(LinearLayout.VERTICAL);
+        card.addView(stack);
         var content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setVisibility(View.GONE);
-        MaterialButton button = addAction(rows,R.layout.text_action_row,getString(title),() -> {
-            boolean expand = content.getVisibility()!=View.VISIBLE;
-            content.setVisibility(expand ? View.VISIBLE : View.GONE);
-        });
+        int inset = dp(16);
+        content.setPadding(inset,0,inset,inset);
+        MaterialButton button = addAction(stack,R.layout.text_action_row,getString(title),() -> {});
+        button.setPaddingRelative(inset,dp(8),inset,dp(8));
         button.setIconResource(R.drawable.ic_expand);
         button.setIconGravity(MaterialButton.ICON_GRAVITY_END);
-        content.addOnLayoutChangeListener((v,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom) -> {
-            boolean expanded = v.getVisibility()==View.VISIBLE;
-            button.setContentDescription(getString(expanded ? R.string.collapse_section : R.string.expand_section,getString(title)));
+        button.setOnClickListener(v -> {
+            boolean expand = content.getVisibility()!=View.VISIBLE;
+            content.setVisibility(expand ? View.VISIBLE : View.GONE);
+            button.setIconResource(expand ? R.drawable.ic_collapse : R.drawable.ic_expand);
+            button.setContentDescription(getString(expand ? R.string.collapse_section : R.string.expand_section,getString(title)));
+            if (expand && content.getChildCount() == 0) fill.accept(content);
         });
         button.setContentDescription(getString(R.string.expand_section,getString(title)));
-        fill.accept(content);
-        rows.addView(content);
+        stack.addView(content);
     }
 
-    private void showArticleSources(DictionaryRepository.Entry entry) {
+    private String articleCredits(DictionaryRepository.Entry entry) {
         var credits = new java.util.LinkedHashSet<String>();
         credits.add(entry.attribution());
         for (var item : entry.metadata()) credits.add(item.attribution());
@@ -814,8 +860,7 @@ public final class MainActivity extends AppCompatActivity {
         }
         credits.remove(null);
         credits.remove("");
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.article_sources)
-                .setMessage(String.join("\n\n",credits)).setPositiveButton(android.R.string.ok,null).show();
+        return String.join("\n\n",credits);
     }
 
     private String localPartOfSpeech(String pos) {
@@ -920,6 +965,11 @@ public final class MainActivity extends AppCompatActivity {
         }
         if (screen == Screen.STUDY_PREP) {
             renderPreparation(rows);
+            return;
+        }
+        if (screen == Screen.FLASHCARDS) {
+            findViewById(R.id.screen_panel).setVisibility(View.GONE);
+            renderFlashcards(rows);
             return;
         }
         if (screen == Screen.STUDY) {
@@ -1037,14 +1087,15 @@ public final class MainActivity extends AppCompatActivity {
             addDetail(rows,getString(R.string.curated_unavailable));
             return;
         }
-        ((TextView)findViewById(R.id.title)).setText(selected.title());
-        rows.addView(editorialImage(EditorialArt.collection(selected.title()),-1,120,true));
-        addDetail(rows,getString(R.string.editorial_deck_brand)+" · "+languageName(selected.language())+" · "
-                +getString(R.string.collection_words,selected.words().size()));
+        findViewById(R.id.title).setVisibility(View.GONE);
+        var header = addBlock(rows,getString(R.string.editorial_deck_brand));
+        addSectionHeading(header,getString(selected.title()));
+        addDetail(header,languageName(selected.language())+" · "+wordCount(selected.words().size()));
+        header.addView(editorialImage(EditorialArt.collection(selected.title()),-1,124,true));
         addAction(rows,getString(R.string.editorial_deck_study),() -> model.practiceCurated(selected))
                 .setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
         addOutlineAction(rows,getString(R.string.curated_copy),() -> model.copyCurated(selected,getString(selected.title())))
-                .setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+                .setGravity(android.view.Gravity.CENTER);
         for (var word : selected.words()) {
             wordRow(rows,word.entry().spelling(),String.join(", ",ArticleDisplay.translations(word.sense(),true)),
                     word.entry().language(),() -> {
@@ -1182,16 +1233,12 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void illustratedRow(LinearLayout rows,int art,String title,String caption,Runnable action) {
-        var card = new com.google.android.material.card.MaterialCardView(this);
-        card.setRadius(dp(18));
-        card.setCardElevation(0f);
-        card.setCardBackgroundColor(getColor(R.color.paper));
-        card.setStrokeColor(getColor(R.color.editorial_divider));
-        card.setStrokeWidth(dp(1));
+        var card = editorialCard(rows,R.color.paper);
         var layout = new LinearLayout(this);
         layout.setGravity(android.view.Gravity.CENTER_VERTICAL);
         layout.setPadding(dp(12),dp(10),dp(14),dp(10));
-        layout.addView(editorialImage(art,76,70,true));
+        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        layout.addView(editorialImage(art,tablet ? 112 : 76,tablet ? 88 : 70,true));
         var text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
         text.setPaddingRelative(dp(12),0,0,0);
@@ -1203,9 +1250,23 @@ public final class MainActivity extends AppCompatActivity {
             card.setOnClickListener(v -> action.run());
             card.setFocusable(true);
         }
+    }
+
+    private com.google.android.material.card.MaterialCardView editorialCard(LinearLayout rows,int color) {
+        var card = new com.google.android.material.card.MaterialCardView(this);
+        card.setRadius(dp(20));
+        card.setCardElevation(0f);
+        card.setCardBackgroundColor(getColor(color));
+        card.setStrokeColor(getColor(R.color.editorial_divider));
+        card.setStrokeWidth(dp(1));
         var params = new LinearLayout.LayoutParams(-1,-2);
-        params.setMargins(0,dp(8),0,dp(4));
+        params.setMargins(0,dp(12),0,dp(4));
         rows.addView(card,params);
+        return card;
+    }
+
+    private String wordCount(int count) {
+        return getResources().getQuantityString(R.plurals.editorial_word_count,count,count);
     }
 
     private void renderProfile(LinearLayout rows) {
@@ -1222,13 +1283,6 @@ public final class MainActivity extends AppCompatActivity {
             renderGuestProfile(rows);
         } else {
             navigationRow(rows,R.drawable.ic_rank_book,getString(R.string.profile),languageName(model.studyLanguage()),true,null);
-        }
-        var snapshot = model.personalView.getValue();
-        if (snapshot != null && snapshot.screen() == Screen.PROFILE) {
-            var stats = snapshot.statistics();
-            var summary = addBlock(rows,getString(R.string.profile_statistics));
-            addDetail(summary,getString(R.string.progress_stage2_summary,stats.known(),stats.learning()));
-            addDetail(summary,getString(R.string.progress_stage2_completed,stats.completed()));
         }
         addSectionHeading(rows,getString(R.string.editorial_my_library));
         navigationRow(rows,R.drawable.ic_progress,getString(R.string.profile_statistics),"",false,() -> open(Screen.PROGRESS))
@@ -1411,6 +1465,14 @@ public final class MainActivity extends AppCompatActivity {
         addDetail(detail,assignment.mastered() == null
                 ? getString(R.string.editorial_assignment_waiting,assignment.words().size())
                 : getString(R.string.guest_assignment_progress,assignment.mastered(),assignment.words().size()));
+        if (assignment.mastered() != null && !assignment.words().isEmpty()) {
+            var progress = new com.google.android.material.progressindicator.LinearProgressIndicator(this);
+            progress.setMax(assignment.words().size());
+            progress.setProgress(assignment.mastered());
+            progress.setContentDescription(getString(R.string.guest_assignment_progress,
+                    assignment.mastered(),assignment.words().size()));
+            detail.addView(progress,new LinearLayout.LayoutParams(-1,-2));
+        }
         addOutlineAction(detail,getString(R.string.guest_assignment_words),() -> model.previewAssignment(assignment));
         if (!teacher || demo) {
             addOutlineAction(detail,getString(demo ? R.string.demo_teacher_practice : R.string.guest_assignment_practice),
@@ -1480,8 +1542,14 @@ public final class MainActivity extends AppCompatActivity {
             var art = editorialImage(EditorialArt.rank(false,ranks.general().index()),180,180,false);
             var position = (LinearLayout.LayoutParams)art.getLayoutParams();
             position.gravity = android.view.Gravity.CENTER_HORIZONTAL;
-            rows.addView(art,position);
-            addRankProgress(rows,ranks.general(),false);
+            var hero = editorialCard(rows,R.color.blue_pearl);
+            var contents = new LinearLayout(this);
+            contents.setOrientation(LinearLayout.VERTICAL);
+            int inset = dp(20);
+            contents.setPadding(inset,inset,inset,inset);
+            hero.addView(contents);
+            contents.addView(art,position);
+            addRankProgress(contents,ranks.general(),false);
         }
         var first = metricRow(rows);
         addMetric(first,stats.known(),R.string.editorial_known_words);
@@ -1497,7 +1565,8 @@ public final class MainActivity extends AppCompatActivity {
             expandable(rows,R.string.editorial_general_ranks,content -> addRankGrid(content,ranks.general(),false));
             expandable(rows,R.string.editorial_multilingual_ranks,content -> addRankGrid(content,ranks.multilingual(),true));
         }
-        addDetail(rows,getString(R.string.progress_stage2_definition));
+        expandable(rows,R.string.editorial_statistics_info,
+                content -> addDetail(content,getString(R.string.progress_stage2_definition)));
         addAction(rows,getString(R.string.study_home),() -> open(Screen.REVIEW));
     }
 
@@ -1845,14 +1914,18 @@ public final class MainActivity extends AppCompatActivity {
         }
         illustratedRow(rows,R.drawable.lf_art_gift_books,getString(R.string.study_by_collection),"",
                 () -> open(Screen.COLLECTIONS));
+        if (model.directStudy() && learning.cards > 0) {
+            addOutlineAction(rows,getString(R.string.editorial_flashcards),model::startFlashcards);
+        }
         var guest = model.guestAccount();
         if (guest != null && guest.student() && !guest.state.getValue().assignments().isEmpty()) {
             navigationRow(rows,R.drawable.ic_vocabulary,getString(R.string.editorial_assignments),"",false,
                     () -> open(Screen.ASSIGNMENTS));
         }
         if (learning.cards == 0) {
-            rows.addView(editorialImage(R.drawable.lf_motif_study_book,-1,84,true));
-            addTextAction(rows,state.savedCount()==0 ? R.string.study_find_word : R.string.study_open_saved,
+            var empty = addBlock(rows,getString(R.string.editorial_empty_learning));
+            addDetail(empty,getString(R.string.editorial_empty_learning_body));
+            addOutlineAction(empty,getString(state.savedCount()==0 ? R.string.study_find_word : R.string.study_open_saved),
                     () -> open(state.savedCount()==0 ? Screen.SEARCH : Screen.VOCABULARY));
         }
     }
@@ -1925,7 +1998,14 @@ public final class MainActivity extends AppCompatActivity {
         if (learning.studied > 0) caption = learning.ready == 0
                 ? getString(R.string.study_review_early) : getString(R.string.progress_ready,learning.ready);
         illustratedRow(rows,R.drawable.lf_art_calendar,getString(R.string.study_review_mode),caption,
-                learning.studied==0 ? null : () -> model.startStudy(FoundationViewModel.STUDY_DUE,0));
+                learning.studied==0 ? () -> new MaterialAlertDialogBuilder(this).setTitle(R.string.study_review_mode)
+                        .setMessage(R.string.editorial_review_unavailable)
+                        .setPositiveButton(learning.unstudied > 0 ? R.string.study_new_mode : R.string.study_find_word,
+                                (dialog,which) -> {
+                                    if (learning.unstudied > 0) model.startStudy(FoundationViewModel.STUDY_NEW,0);
+                                    else open(Screen.SEARCH);
+                                }).setNegativeButton(android.R.string.cancel,null).show()
+                        : () -> model.startStudy(FoundationViewModel.STUDY_DUE,0));
     }
 
     private String studyAvailability(int count) {
@@ -1986,10 +2066,7 @@ public final class MainActivity extends AppCompatActivity {
             if (ranks != null) ((android.widget.ImageView)summary.findViewById(R.id.summary_picture))
                     .setImageResource(EditorialArt.rank(false,ranks.general().index()));
             ((TextView)summary.findViewById(R.id.summary_tasks)).setText(String.valueOf(quiz.answered()));
-            ((TextView)summary.findViewById(R.id.summary_correct)).setText(String.valueOf(
-                    model.directStudy() ? quiz.uniqueWords() : quiz.correct()));
-            if (model.directStudy()) ((TextView)summary.findViewById(R.id.summary_middle_label))
-                    .setText(R.string.editorial_session_words);
+            ((TextView)summary.findViewById(R.id.summary_correct)).setText(String.valueOf(quiz.uniqueWords()));
             ((TextView)summary.findViewById(R.id.summary_words)).setText(String.valueOf(quiz.newlyKnown()));
             rows.addView(summary);
             if (quiz.saved()) {
@@ -2016,12 +2093,14 @@ public final class MainActivity extends AppCompatActivity {
         prompt.setTextAppearance(R.style.PageHeading);
         prompt.setText(question.prompt());
         prompt.setAccessibilityHeading(true);
-        rows.addView(prompt);
+        boolean missing = model.directStudy() && question.kind() == app.lexiflow.data.MasteryState.Kind.MISSING_LETTERS;
+        if (!missing || quiz.hasAnswer()) rows.addView(prompt);
         if (!question.cue().isEmpty()) addDetail(rows,question.cue());
         if (!question.source().isEmpty()) addDetail(rows,question.source());
 
         boolean answered = quiz.hasAnswer();
-        if (question.options().isEmpty() && !answered) renderTypedAnswer(rows);
+        if (missing && !answered) renderMissingLetters(rows,question.prompt());
+        else if (question.options().isEmpty() && !answered) renderTypedAnswer(rows);
         for (int i=0;i<question.options().size();i++) {
             int index = i;
             String option = question.options().get(i);
@@ -2088,6 +2167,82 @@ public final class MainActivity extends AppCompatActivity {
             }
             @Override public void afterTextChanged(Editable value) {}
         });
+    }
+
+    private void renderMissingLetters(LinearLayout rows,String mask) {
+        var scroll = new android.widget.HorizontalScrollView(this);
+        var letters = new LinearLayout(this);
+        letters.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        scroll.addView(letters);
+        rows.addView(scroll);
+        var slots = new java.util.ArrayList<EditText>();
+        String[] drafts = model.answerDraft().split("\t",-1);
+        for (int code : mask.codePoints().toArray()) {
+            if (code != '_') {
+                var fixed = new TextView(this);
+                fixed.setTextAppearance(R.style.PanelHeading);
+                fixed.setText(new String(Character.toChars(code)));
+                fixed.setPadding(dp(3),0,dp(3),0);
+                letters.addView(fixed);
+                continue;
+            }
+            var slot = new TextInputEditText(this);
+            slot.setId(View.generateViewId());
+            slot.setSingleLine(true);
+            slot.setGravity(android.view.Gravity.CENTER);
+            slot.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            slot.setContentDescription(getString(R.string.editorial_missing_letter,slots.size()+1));
+            slot.setText(slots.size() < drafts.length ? drafts[slots.size()] : "");
+            slot.setEnabled(!model.recordingAnswer());
+            letters.addView(slot,new LinearLayout.LayoutParams(dp(48),dp(52)));
+            slots.add(slot);
+        }
+        MaterialButton submit = addAction(rows,getString(R.string.quiz_submit),() -> {
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(letters.getWindowToken(),0);
+            model.submitTypedAnswer();
+            renderPersonal();
+        });
+        Runnable sync = () -> {
+            var values = slots.stream().map(slot -> slot.getText().toString()).collect(java.util.stream.Collectors.toList());
+            model.setAnswerDraft(String.join("\t",values));
+            submit.setEnabled(!model.recordingAnswer() && !MissingLetters.answer(mask,values).isEmpty());
+        };
+        for (var slot : slots) slot.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence value,int start,int before,int count) { sync.run(); }
+            @Override public void afterTextChanged(Editable value) {}
+        });
+        sync.run();
+    }
+
+    private void renderFlashcards(LinearLayout rows) {
+        var deck = model.flashcards();
+        if (deck == null) {
+            addDetail(rows,getString(R.string.study_loading_body));
+            return;
+        }
+        var card = deck.current();
+        if (card == null) {
+            addDetail(rows,getString(R.string.editorial_flashcards_done));
+            addAction(rows,getString(R.string.study_home),() -> open(Screen.REVIEW));
+            return;
+        }
+        addDetail(rows,getString(R.string.editorial_flashcards_caption));
+        var face = editorialCard(rows,R.color.blue_pearl);
+        var contents = new LinearLayout(this);
+        contents.setOrientation(LinearLayout.VERTICAL);
+        contents.setPadding(dp(20),dp(24),dp(20),dp(24));
+        face.addView(contents);
+        var text = new TextView(this);
+        text.setTextAppearance(R.style.EditorialWord);
+        text.setText(deck.revealed() ? card.translation() : card.word());
+        contents.addView(text);
+        addDetail(contents,getString(R.string.editorial_flip));
+        face.setFocusable(true);
+        face.setOnClickListener(v -> { deck.flip(); renderPersonal(); });
+        addPronunciation(contents,card.word(),card.language());
+        addOutlineAction(rows,getString(R.string.editorial_again),() -> { deck.advance(true); renderPersonal(); });
+        addAction(rows,getString(R.string.editorial_next_card),() -> { deck.advance(false); renderPersonal(); });
     }
 
     private void addDetail(LinearLayout rows,CharSequence text) {

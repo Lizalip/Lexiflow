@@ -129,12 +129,16 @@ final class QuizSession implements Serializable {
 
     int answered() { return attempts.size(); }
     int correct() { return (int)attempts.stream().filter(Attempt::correct).count(); }
-    int newlyKnown() { return (int)attempts.stream().filter(Attempt::newlyKnown).count(); }
+    int newlyKnown() {
+        return (int)attempts.stream().filter(Attempt::newlyKnown).map(QuizSession::wordKey).distinct().count();
+    }
     int wordsToReview() { return (int)queue.stream().map(Question::word).filter(Word::reviewedBefore).map(Word::saved).distinct().count(); }
     int newWords() { return (int)queue.stream().map(Question::word).filter(word -> !word.reviewedBefore()).map(Word::saved).distinct().count(); }
     int uniqueWords() {
-        return (int)attempts.stream().map(row -> row.word().language()+"/"+row.word().spelling()).distinct().count();
+        return (int)attempts.stream().map(QuizSession::wordKey).distinct().count();
     }
+
+    private static String wordKey(Attempt row) { return row.word().language()+"/"+row.word().spelling(); }
 
     static int rating(int attempts,int correct,int directions,boolean lastCorrect) {
         return ReviewScheduler.rating(attempts,correct,directions,lastCorrect);

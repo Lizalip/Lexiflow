@@ -44,6 +44,7 @@ research/data/interim/
 /artifacts/stage2-marathon3/
 /artifacts/stage2-guest-usb/
 /artifacts/stage2-uiux-polish/
+/artifacts/stage2-final-polish/
 local.properties
 .idea/
 *.iml

@@ -25,14 +25,17 @@
         <item name="android:fontFamily">@font/literata</item>
         <item name="android:textColor">@color/ink</item>
     </style>
+    <style name="EditorialPageHeading" parent="PageHeading">
+        <item name="android:textSize">34sp</item>
+    </style>
     <style name="DictionaryGreeting" parent="TextAppearance.Material3.HeadlineSmall">
         <item name="android:fontFamily">@font/literata</item>
-        <item name="android:textSize">27sp</item>
+        <item name="android:textSize">25sp</item>
         <item name="android:textColor">@color/on_burgundy</item>
     </style>
     <style name="DictionaryWordmark" parent="TextAppearance.Material3.LabelLarge">
         <item name="android:fontFamily">@font/literata</item>
-        <item name="android:textSize">21sp</item>
+        <item name="android:textSize">24sp</item>
         <item name="android:textColor">@color/on_burgundy</item>
     </style>
     <style name="EditorialWord" parent="PageHeading">

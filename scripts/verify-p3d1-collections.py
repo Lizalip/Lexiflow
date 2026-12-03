@@ -15,7 +15,7 @@ EXPECTED = {'en': 9, 'de': 3, 'es': 3, 'fr': 2, 'it': 3}
 TOPIC = re.compile(r'new Topic\((?:"([a-z]+)",)?R\.string\.(\w+),R\.drawable\.\w+,([^)]*)\)')
 
 
-def verify(pair, coverage=False):
+def verify(pair, coverage=False, inventory=None):
     with (pair / 'manifest.json').open('rb') as stream:
         if file_digest(stream, 'sha256').hexdigest() != PIN:
             raise ValueError('Expected the pinned P3D1 manifest')
@@ -57,6 +57,37 @@ def verify(pair, coverage=False):
             print(f'{language.upper()} · {titles[title]} · {len(pairs)} · {", ".join(spellings)}')
         if coverage:
             print_coverage(db, manifest, audited)
+        if inventory is not None:
+            inventory.write_text(json.dumps(list(inventory_rows(db, manifest, audited)), ensure_ascii=False,
+                                            indent=2) + '\n', encoding='utf-8')
+    return audited
+
+
+def inventory_rows(db, manifest, audited):
+    for sense, (language, entry) in sorted(audited.items()):
+        spelling, pos, entry_source, sense_source = db.execute(
+            """SELECT e.spelling,coalesce(nullif(s.pos,''),e.pos),e.attribution_id,s.attribution_id
+               FROM entry e JOIN sense s ON e.id=s.entry_id WHERE e.id=? AND s.id=?""",
+            (entry, sense)).fetchone()
+        translations = db.execute(
+            "SELECT wording,attribution_id,origin_attribution_id FROM translation "
+            "WHERE sense_id=? AND language='ru' ORDER BY id", (sense,)).fetchall()
+        extensions = {}
+        for key in ('entry_cefr','entry_usage_examples','source_entry_notes'):
+            value = manifest[key]['entries'].get(entry)
+            if value:
+                extensions[key] = value
+        yield dict(sense_id=sense, entry_id=entry, language=language, spelling=spelling, pos=pos,
+                   translations=[row[0] for row in translations],
+                   metadata=db.execute("SELECT kind,value,attribution_id FROM lexical_metadata "
+                                       "WHERE entry_id=? OR sense_id=? ORDER BY id", (entry,sense)).fetchall(),
+                   forms=db.execute("SELECT spelling,attribution_id FROM form WHERE entry_id=? ORDER BY id",
+                                    (entry,)).fetchall(),
+                   examples=db.execute("SELECT e.body,t.body,e.attribution_id,t.attribution_id FROM example e "
+                                       "LEFT JOIN example_translation t ON t.example_id=e.id WHERE e.sense_id=? "
+                                       "ORDER BY e.id,t.id", (sense,)).fetchall(),
+                   extensions=extensions, attribution=[entry_source,sense_source],
+                   translation_attribution=[row[1:] for row in translations])
 
 
 def print_coverage(db, manifest, audited):
@@ -104,5 +135,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('pair', type=Path)
     parser.add_argument('--coverage', action='store_true', help='include per-language article coverage')
+    parser.add_argument('--inventory', type=Path, help='write the exact reference inventory as JSON')
     args = parser.parse_args()
-    verify(args.pair, args.coverage)
+    verify(args.pair, args.coverage, args.inventory)

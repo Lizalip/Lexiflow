@@ -1,5 +1,23 @@
 <resources>
     <string name="editorial_brand">LexiFlow</string>
+    <string name="editorial_all_guides">Все полезные статьи</string>
+    <string name="editorial_statistics_info">Как считаются показатели</string>
+    <string name="editorial_empty_learning">Начните с одного слова</string>
+    <string name="editorial_empty_learning_body">Сохраните слово с переводом в личный словарь, чтобы оно появилось в занятиях.</string>
+    <string name="editorial_review_unavailable">Повторение станет доступно после первого занятия с сохранёнными словами.</string>
+    <string name="editorial_missing_letter">Пропущенная буква %1$d</string>
+    <string name="editorial_flashcards">Карточки для запоминания</string>
+    <string name="editorial_flashcards_caption">Слово и перевод · без оценок</string>
+    <string name="editorial_flip">Нажмите, чтобы перевернуть</string>
+    <string name="editorial_again">Ещё раз</string>
+    <string name="editorial_next_card">Далее</string>
+    <string name="editorial_flashcards_done">Карточки закончились</string>
+    <plurals name="editorial_word_count">
+        <item quantity="one">%d слово</item>
+        <item quantity="few">%d слова</item>
+        <item quantity="many">%d слов</item>
+        <item quantity="other">%d слова</item>
+    </plurals>
     <string name="editorial_your_rank">Твой статус</string>
     <string name="editorial_home_guides">Полезные статьи</string>
     <string name="editorial_general_ranks">Искусство слова</string>

@@ -76,6 +76,18 @@ public class QuizSessionTest {
         assertEquals(other,quiz.question());
     }
 
+    @Test public void countsTheSameNewlyMasteredWordOnceAcrossAnswerDirections() {
+        var quiz = new QuizSession(10,List.of(question(1,false),question(1,true),question(2,false)));
+        assertTrue(quiz.applyAnswer(0,"right",true,true,random));
+        quiz.advance();
+        assertTrue(quiz.applyAnswer(0,"right",true,true,random));
+        quiz.advance();
+        assertTrue(quiz.applyAnswer(0,"right",true,true,random));
+        assertEquals(2,quiz.newlyKnown());
+        assertEquals(2,quiz.uniqueWords());
+        assertEquals(3,quiz.correct());
+    }
+
     @Test public void resumedQuizKeepsAnsweredOptionWhenSerialized() throws Exception {
         var quiz = new QuizSession(10,List.of(question(1,false),question(1,true)));
         quiz.answer(1,random);

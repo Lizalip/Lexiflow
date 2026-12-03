@@ -60,7 +60,7 @@ public class LanguageSwitchTest {
             onView(withText(R.string.search_history_clear)).perform(click());
             onView(withText(R.string.search_history_clear)).perform(click());
             scenario.onActivity(activity -> assertTrue(model(activity).searchHistory().isEmpty()));
-            onView(withText(R.string.guides_title)).perform(scrollTo(),click());
+            onView(withContentDescription(R.string.editorial_all_guides)).perform(scrollTo(),click());
             onView(withText(R.string.guides_all)).perform(scrollTo(),click());
             onView(withText(R.string.editorial_recommendations)).perform(click());
             onView(withText(R.string.guide_grammar)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist());

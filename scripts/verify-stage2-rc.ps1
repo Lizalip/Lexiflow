@@ -2,13 +2,14 @@
 param(
     [Parameter(Mandatory)][ValidateSet('demo','guest')][string]$Edition,
     [string]$Serial,
-    [ValidateSet('dictionary','collections','regression','ui')][string[]]$Check = @(
+    [ValidateSet('dictionary','collections','regression','ui','learning')][string[]]$Check = @(
         'dictionary','collections','regression'
     ),
     [string]$Sdk = $env:ANDROID_HOME,
     [ValidateSet('Demo','Guest','Guest-USB')][string]$PolishVariant,
     [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$CandidateSha256,
-    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$TestSha256
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$TestSha256,
+    [switch]$FinalPolish
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,9 +32,10 @@ if ($PolishVariant) {
     if (!$CandidateSha256 -or !$TestSha256 -or ($Edition -eq 'demo') -ne ($PolishVariant -eq 'Demo')) {
         throw 'Pass both published SHA-256 values and the matching Demo or Guest edition.'
     }
-    $polish = Join-Path $root 'artifacts/stage2-uiux-polish'
-    $apk = Join-Path $polish "LexiFlow-Stage2-UIUX-$PolishVariant.apk"
-    $test = Join-Path $polish "LexiFlow-Stage2-UIUX-$PolishVariant-androidTest.apk"
+    $polish = Join-Path $root $(if ($FinalPolish) { 'artifacts/stage2-final-polish' } else { 'artifacts/stage2-uiux-polish' })
+    $prefix = if ($FinalPolish) { 'Final' } else { 'UIUX' }
+    $apk = Join-Path $polish "LexiFlow-Stage2-$prefix-$PolishVariant.apk"
+    $test = Join-Path $polish "LexiFlow-Stage2-$prefix-$PolishVariant-androidTest.apk"
     $expected = @($CandidateSha256,$TestSha256)
 }
 if ((Get-FileHash -LiteralPath $apk).Hash -ne $expected[0] -or
@@ -49,6 +51,7 @@ $groups = @{
     dictionary = @{ Expected = 1; Selectors = "$pilot#searchesRealSensesAndStudiesInIsolatedLanguageQueues" }
     collections = @{ Expected = 1; Selectors = "$pilot#curatedCollectionsResolveAndPrepareInEachLanguage" }
     ui = @{ Expected = 1; Selectors = "$pilot#switchesThroughPilotPickerAndKeepsThemeAndArticleOnRecreation" }
+    learning = @{ Expected = 4; Selectors = 'app.lexiflow.ui.PersonalSearchTest' }
     regression = @{ Expected = 21; Selectors = (@(
         'app.lexiflow.ui.OfflinePronunciationTest',
         'app.lexiflow.data.DictionarySearchTest',

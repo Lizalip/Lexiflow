@@ -130,7 +130,7 @@ public final class FoundationViewModel extends ViewModel {
             state.remove("quiz");
             if (screen() == Screen.STUDY) state.set("screen", Screen.REVIEW.name());
         }
-        if (screen() == Screen.STUDY_PREP) state.set("screen", Screen.REVIEW.name());
+        if (screen() == Screen.STUDY_PREP || screen() == Screen.FLASHCARDS) state.set("screen", Screen.REVIEW.name());
         boolean verifyPersistedLanguage = screen()!=Screen.SEARCH || !StudyLanguages.DEFAULT.equals(persistedLanguage);
         worker.execute(() -> {
             try {
@@ -438,8 +438,9 @@ public final class FoundationViewModel extends ViewModel {
         preparationOrigin = screen();
         preparationLanguage = studyLanguage;
         preparationLookup = lookup;
-        loadPreparation();
         navigateStudy(Screen.STUDY_PREP);
+        loadPreparation();
+        quizUpdated.setValue(true);
     }
 
     private void loadPreparation() {
@@ -454,6 +455,9 @@ public final class FoundationViewModel extends ViewModel {
         worker.execute(() -> {
             try {
                 dictionary.load();
+                if (dictionary.status() != DictionaryRepository.Status.AVAILABLE) {
+                    throw new IllegalStateException("Dictionary unavailable for study");
+                }
                 var eligible = lookup.apply(personal.library(),System.currentTimeMillis());
                 var reviewed = ReviewedCueCatalog.load(assets,dictionary);
                 int types = StudySettings.BASE_TYPES;
@@ -518,9 +522,8 @@ public final class FoundationViewModel extends ViewModel {
     StudySettings studySettings() {
         if (!(studyDemo && preferences.getBoolean("quizDemoPremium",false))
                 && !(guestAccount != null && guestAccount.premium())) return StudySettings.FREE;
-        int categories = preferences.getInt("quizCategories",StudySettings.ALL);
-        if (directStudy() && (categories & StudySettings.BASE_TYPES) == 0) categories = StudySettings.BASE_TYPES;
-        return new StudySettings(true,preferences.getInt("quizLimit",20),categories);
+        return StudySettings.restorePremium(preferences.getInt("quizLimit",20),
+                preferences.getInt("quizCategories",StudySettings.ALL),directStudy());
     }
 
     void setStudySettings(StudySettings settings) {
@@ -536,8 +539,8 @@ public final class FoundationViewModel extends ViewModel {
 
     void enableStudyPremium() {
         if (!studyDemo) return;
-        setStudySettings(new StudySettings(true,preferences.getInt("quizLimit",20),
-                preferences.getInt("quizCategories",StudySettings.ALL)));
+        setStudySettings(StudySettings.restorePremium(preferences.getInt("quizLimit",20),
+                preferences.getInt("quizCategories",StudySettings.ALL),directStudy()));
     }
 
     void startPreparedStudy() {
@@ -620,7 +623,47 @@ public final class FoundationViewModel extends ViewModel {
         var quiz = quiz();
         var question = quiz == null ? null : quiz.question();
         if (question == null || !question.options().isEmpty() || answerDraft.trim().isEmpty()) return;
-        submitAnswer(quiz,question,-1,answerDraft);
+        String text = directStudy() && question.kind() == MasteryState.Kind.MISSING_LETTERS
+                ? MissingLetters.answer(question.prompt(),java.util.Arrays.asList(answerDraft.split("\t",-1))) : answerDraft;
+        if (!text.isEmpty()) submitAnswer(quiz,question,-1,text);
+    }
+
+    private FlashcardDeck flashcards;
+    private int flashcardGeneration;
+    FlashcardDeck flashcards() { return flashcards; }
+
+    void startFlashcards() {
+        if (screen() != Screen.REVIEW || worker == null) return;
+        String language = studyLanguage;
+        int generation = ++flashcardGeneration;
+        flashcards = null;
+        navigateStudy(Screen.FLASHCARDS);
+        worker.execute(() -> {
+            try {
+                dictionary.load();
+                var cards = new java.util.ArrayList<FlashcardDeck.Card>();
+                for (var item : personal.library().scopedSavedPage(language,false,null,false,30,0)) {
+                    String translation = item.custom.isBlank() ? TranslationDisplay.answer(item.answer,true,
+                            edition.researchDictionary()) : item.custom;
+                    if (translation.isBlank()) continue;
+                    var entry = dictionary.entry(item.entryId);
+                    cards.add(new FlashcardDeck.Card(item.spelling,translation,entry == null ? null : entry.language()));
+                }
+                main.post(() -> {
+                    if (disposed || generation != flashcardGeneration || screen() != Screen.FLASHCARDS
+                            || !language.equals(studyLanguage)) return;
+                    flashcards = new FlashcardDeck(cards);
+                    quizUpdated.setValue(true);
+                });
+            } catch (RuntimeException failure) {
+                main.post(() -> {
+                    if (disposed || generation != flashcardGeneration || screen() != Screen.FLASHCARDS) return;
+                    flashcards = new FlashcardDeck(List.of());
+                    notice.setValue(R.string.personal_error);
+                    quizUpdated.setValue(true);
+                });
+            }
+        });
     }
 
     private void submitAnswer(QuizSession quiz,QuizSession.Question question,int choice,String text) {

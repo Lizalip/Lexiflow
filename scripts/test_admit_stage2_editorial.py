@@ -38,16 +38,22 @@ class EditorialAdmissionTest(unittest.TestCase):
         self.selected = [dict(sense_id='S',field_id='definition'),dict(sense_id='S',field_id='example:1')]
         self.rights = 'authorized-by-owner-for-internal-demo'
 
-    def run_tool(self,mode='build'):
+    def run_tool(self,mode='build',extension=False,scope=None):
         write(self.review/'inventory.json',[{'entry_id':'E','sense_id':'S'}])
         write(self.review/'review.json',self.rows)
-        write(self.review/'manifest.json',dict(version=TOOL['VERSION'],usage='review-only',apk_allowed=False,
+        metadata = dict(version=TOOL['VERSION'],usage='review-only',apk_allowed=False,
             baseline_sha256=self.pin,review_sha256=digest(self.review/'review.json'),
             inventory_sha256=digest(self.review/'inventory.json'),original_credit='Synthetic test',
-            source_licenses={}))
+            source_licenses={})
+        if extension:
+            metadata.update(version=TOOL['EXTENSION_VERSION'], scope=TOOL['EXTENSION_SCOPE'],
+                            previous_candidate_sha256=TOOL['EXTENSION_PARENT'],
+                            original_inventory_sha256=TOOL['CATALOG']['EDITORIAL_PIN'])
+        write(self.review/'manifest.json',metadata)
         candidate = digest(self.review/'manifest.json')
         write(self.approval,dict(owner='synthetic fixture only',usage=TOOL['USAGE'],decision='owner-approved',
-            candidate_sha256=candidate,baseline_sha256=self.pin,original_rights=self.rights,fields=self.selected))
+            candidate_sha256=candidate,baseline_sha256=self.pin,original_rights=self.rights,fields=self.selected,
+            candidate_scope=scope))
         TOOL['run'](mode,self.base,self.review,self.approval,candidate,digest(self.approval),self.output,
                     baseline_pin=self.pin,required_refs={'S':('en','E')},required_count=1)
 
@@ -97,6 +103,23 @@ class EditorialAdmissionTest(unittest.TestCase):
         self.output = self.base/'derived'
         with self.assertRaisesRegex(ValueError,'separate'):
             self.run_tool()
+
+    def test_extension_needs_separate_scope_and_round_trips(self):
+        with self.assertRaisesRegex(ValueError,'explicitly name its scope'):
+            self.run_tool(extension=True)
+        self.assertFalse(self.output.exists())
+        scope = TOOL['EXTENSION_SCOPE']
+        self.run_tool(extension=True,scope=scope)
+        self.run_tool('validate',extension=True,scope=scope)
+        metadata = read(self.output/'manifest.json')['editorial_admission']
+        self.assertEqual(TOOL['EXTENSION_VERSION'],metadata['version'])
+        self.assertEqual(scope,metadata['candidate_scope'])
+
+    def test_extension_rejects_fields_from_outside_its_scope(self):
+        self.rows[0]['sense_id'] = 'another'
+        with self.assertRaisesRegex(ValueError,'references no longer match'):
+            self.run_tool(extension=True,scope=TOOL['EXTENSION_SCOPE'])
+        self.assertFalse(self.output.exists())
 
     def test_native_tags_are_checked_against_owner_without_weakening_old_rules(self):
         from research_multilingual import DDL

@@ -1,4 +1,4 @@
-"""Materialize a versioned v4 review candidate from explicitly approved fields."""
+"""Materialize a v5 dictionary from explicitly approved editorial fields and the v4 baseline."""
 import argparse
 from contextlib import closing
 from hashlib import sha256
@@ -19,6 +19,9 @@ from research_german_package import MAX_DATABASE, MAX_MANIFEST, canonical_json  
 import editorial_metadata  # noqa: E402
 BASE_PIN = CATALOG['PIN']
 VERSION = REVIEW['VERSION']
+EXTENSION_VERSION = 'stage2-collection-extension-v2'
+EXTENSION_SCOPE = '28-added-collection-senses'
+EXTENSION_PARENT = 'bf7911e4ffab559b283c3d0a34d50d70e2a14128263f21a4f7167948c4042302'
 USAGE = 'internal-research-apk'
 ORIGINAL_SOURCE = 'https://github.com/Lizalip/Lexiflow/blob/feature/stage2/docs/STAGE2_EDITORIAL_ADMISSION_REVIEW.md'
 MODIFICATION = 'research-local-v1: exact-sense editorial addition'
@@ -47,15 +50,26 @@ def stable_input(base, review, approval_file, requested_pin, approval_pin, *, ba
     verify_pin(base/'dictionary.sqlite',original['database_sha256'])
     verify_pin(review/'manifest.json',requested_pin)
     meta = read(review/'manifest.json')
-    if (meta['version'],meta['usage'],meta['apk_allowed'],meta['baseline_sha256']) != (
-            VERSION,'review-only',False,baseline_pin):
+    extension = meta['version'] == EXTENSION_VERSION
+    if meta['version'] not in (VERSION,EXTENSION_VERSION) or (
+            meta['usage'],meta['apk_allowed'],meta['baseline_sha256']) != ('review-only',False,baseline_pin):
         raise ValueError('Wrong editorial candidate or baseline')
+    if extension and (meta.get('scope'),meta.get('previous_candidate_sha256'),
+                      meta.get('original_inventory_sha256')) != (
+            EXTENSION_SCOPE,EXTENSION_PARENT,CATALOG['EDITORIAL_PIN']):
+        raise ValueError('Wrong extension scope or inventory binding')
     verify_pin(review/'review.json',meta['review_sha256'])
     verify_pin(review/'inventory.json',meta['inventory_sha256'])
     if required_refs is None:
-        required_refs = CATALOG['verify'](base)
-        if len(required_refs) != 96:
+        original_refs = CATALOG['verify'](base)
+        if len(original_refs) != 96:
             raise ValueError('Expected all 96 approved editorial references')
+        required_refs = original_refs
+        if extension:
+            required_refs = {sense: ref for sense,ref in CATALOG['verify_catalog'](base).items()
+                             if sense not in original_refs}
+            if len(required_refs) != 28:
+                raise ValueError('Expected exactly 28 additional accepted senses')
     rows = read(review/'review.json')
     refs = {row['sense_id']:(row['language'],row['entry_id']) for row in rows}
     if refs != required_refs or len(rows) != len(refs):
@@ -65,10 +79,13 @@ def stable_input(base, review, approval_file, requested_pin, approval_pin, *, ba
     if (approval.get('candidate_sha256'),approval.get('baseline_sha256'),approval.get('usage'),
             approval.get('decision')) != (requested_pin,baseline_pin,USAGE,'owner-approved'):
         raise ValueError('Owner approval must match this exact review, baseline and usage')
+    if extension and approval.get('candidate_scope') != EXTENSION_SCOPE:
+        raise ValueError('Extension approval must explicitly name its scope')
     if not isinstance(approval.get('owner'),str) or not approval['owner'].strip():
         raise ValueError('Owner attribution is required')
     licenses = meta['source_licenses']
-    if set(licenses) != set(original['multilingual_admission']['languages']):
+    expected_licenses = set() if extension else set(original['multilingual_admission']['languages'])
+    if set(licenses) != expected_licenses:
         raise ValueError('Source license inventory differs from baseline')
     for language, license_record in licenses.items():
         filename = f'{language}-COPYING.txt'
@@ -127,7 +144,7 @@ def stable_input(base, review, approval_file, requested_pin, approval_pin, *, ba
             else:
                 text(value['text'])
                 text(value['russian'])
-        elif kind == 'ipa' and item['origin'] == 'freedict-tei':
+        elif not extension and kind == 'ipa' and item['origin'] == 'freedict-tei':
             text(value)
             evidence = item['evidence']
             if (evidence['source_credit'] != row['accepted_attribution'][0]
@@ -207,9 +224,11 @@ def materialize(base, target, original, meta, approval, chosen, candidate_pin, a
     original['schema_version'] = 5
     original['lexical_metadata_contract'] = editorial_metadata.CONTRACT
     original['sources'].sort()
-    original['editorial_admission'] = dict(version=VERSION,candidate_sha256=candidate_pin,
+    original['editorial_admission'] = dict(version=meta['version'],candidate_sha256=candidate_pin,
         approval_sha256=approval_pin,base_sha256=approval['baseline_sha256'],usage=USAGE,
         apk_allowed=True,decision='owner-approved',fields=[list(key) for key in sorted(chosen)])
+    if meta['version'] == EXTENSION_VERSION:
+        original['editorial_admission']['candidate_scope'] = EXTENSION_SCOPE
     manifest = target/'manifest.json'
     manifest.write_text(canonical_json(original)+'\n',encoding='utf-8',newline='\n')
     if db_file.stat().st_size > MAX_DATABASE or manifest.stat().st_size > MAX_MANIFEST:

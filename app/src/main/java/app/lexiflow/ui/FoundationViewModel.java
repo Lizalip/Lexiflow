@@ -726,8 +726,9 @@ public final class FoundationViewModel extends ViewModel {
             var entry = dictionary.entry(word.entryId());
             var sense = entry == null ? null : ArticleDisplay.selectedSense(entry,word.senseId());
             return entry == null ? null : new DictionaryView(dictionary.status(),dictionary.isSynthetic(),
-                    Collections.emptyList(),entry,dictionary.corpusVersion(),true,
-                    sense == null ? null : savedMastery(entry.id(),sense.id()),Collections.emptyMap());
+                    Collections.emptyList(),entry,dictionary.corpusVersion(),isAdded(personal.library(),entry,sense),
+                    sense == null ? null : savedMastery(entry.id(),sense.id()),Collections.emptyMap(),
+                    personal.library().savedNote(entry.id(),sense == null ? "" : sense.id()));
         } catch (RuntimeException failure) {
             android.util.Log.w("LexiFlowStudy","Could not load answer article",failure);
             return null;
@@ -762,7 +763,7 @@ public final class FoundationViewModel extends ViewModel {
                         return;
                     }
                     answerArticle = new DictionaryView(article.status(),article.synthetic(),article.hits(),
-                            article.entry(),article.corpusVersion(),true,mastery,Collections.emptyMap());
+                            article.entry(),article.corpusVersion(),true,mastery,Collections.emptyMap(),article.note());
                     quizUpdated.setValue(true);
                 });
             } catch (RuntimeException failure) {
@@ -1184,7 +1185,17 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     private void copySnapshot(String name,String language,List<CuratedCollections.Word> words,Screen sourceScreen) {
-        if (copyingCurated || screen() != sourceScreen || !studyLanguage.equals(language)) return;
+        copySnapshot(name,language,words,sourceScreen,null);
+    }
+
+    void copyTeacherCollection(CuratedCollections.Collection source,String name,Runnable done) {
+        if (!canOpenTeacher()) return;
+        copySnapshot(name,source.language(),source.words(),Screen.TEACHER,done);
+    }
+
+    private void copySnapshot(String name,String language,List<CuratedCollections.Word> words,Screen sourceScreen,
+                              Runnable teacherDone) {
+        if (copyingCurated || screen() != sourceScreen || (teacherDone == null && !studyLanguage.equals(language))) return;
         copyingCurated = true;
         worker.execute(() -> {
             try {
@@ -1214,7 +1225,12 @@ public final class FoundationViewModel extends ViewModel {
                 });
                 main.post(() -> {
                     copyingCurated = false;
-                    if (disposed || screen() != sourceScreen || !studyLanguage.equals(language)) return;
+                    if (disposed || screen() != sourceScreen) return;
+                    if (teacherDone != null) {
+                        if (canOpenTeacher()) teacherDone.run();
+                        return;
+                    }
+                    if (!studyLanguage.equals(language)) return;
                     setCollection(id);
                     showEditorialDecks(false);
                     if (sourceScreen == Screen.CURATED) show(Screen.COLLECTIONS);

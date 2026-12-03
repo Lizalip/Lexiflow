@@ -37,7 +37,7 @@
     <string name="guest_local_logout">Выход выполнен на устройстве. Сервер не подтвердил отзыв сессии.</string>
     <string name="guest_assignments">Связи и назначения</string>
     <string name="teacher_cabinet">Кабинет преподавателя</string>
-    <string name="guest_no_students">Связанных учеников пока нет. Ученик может отправить приглашение из своего профиля.</string>
+    <string name="guest_no_students">Подключённых учеников пока нет. Ученик может отправить приглашение из своего профиля.</string>
     <string name="guest_teacher_premium_required">Для кабинета нужен аккаунт преподавателя с активным Premium.</string>
     <string name="demo_teacher_student">Демонстрационный ученик</string>
     <string name="demo_teacher_notice">Локальная симуляция. Назначения и прогресс видны только в этом сеансе приложения.</string>
@@ -50,7 +50,7 @@
     <string name="guest_assign_collection">Назначить подборку</string>
     <string name="guest_assign_confirm">Назначить «%1$s» ученику %2$s? Отправятся название и список значений из общего словаря.</string>
     <string name="guest_assignment_invalid">Для назначения нужна подборка из 1–500 доступных значений одного языка с названием до 120 символов.</string>
-    <string name="guest_no_assignments">Доступных назначений пока нет.</string>
+    <string name="guest_no_assignments">Пока нет назначенных заданий.</string>
     <string name="guest_assignment_incompatible">С установленным словарём несовместимо назначений: %1$d.</string>
     <string name="guest_assignment_progress">Усвоено %1$d из %2$d значений</string>
     <string name="guest_assignment_pending">Назначено значений: %1$d. Прогресс ещё не передан.</string>

@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="home_guides_methods">Language learning</string>
+    <string name="home_all_articles">All articles</string>
+    <string name="curated_loading">Loading collections for the selected language…</string>
+    <string name="flashcards_remaining">Cards remaining: %1$d</string>
+    <string name="flashcards_show_word">Tap to see the word</string>
+    <string name="flashcards_repeat_hint">Repeat moves the word to the end of the deck.</string>
+    <string name="study_finish_confirm">End the session? Recorded answers will be saved.</string>
+    <string name="teacher_no_decks">You have no personal collections for this language yet. Create a collection or copy an editorial collection, add words and return to the dashboard.</string>
+    <string name="teacher_choose_deck">Choose a collection</string>
+</resources>

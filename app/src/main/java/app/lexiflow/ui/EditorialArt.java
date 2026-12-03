@@ -10,10 +10,16 @@ final class EditorialArt {
         R.drawable.lf_rank_09, R.drawable.lf_rank_10
     };
     private static final int[] MULTILINGUAL = {
-        R.drawable.lf_motif_balloon, R.drawable.lf_motif_open_book, R.drawable.lf_motif_telescope,
-        R.drawable.lf_motif_arch, R.drawable.lf_motif_study_book, R.drawable.lf_motif_compass,
-        R.drawable.lf_motif_signpost, R.drawable.lf_motif_globe, R.drawable.lf_motif_lantern,
-        R.drawable.lf_motif_moon_city
+        R.drawable.lf_multi_rank_01,
+        R.drawable.lf_multi_rank_02,
+        R.drawable.lf_multi_rank_03,
+        R.drawable.lf_multi_rank_04,
+        R.drawable.lf_multi_rank_05,
+        R.drawable.lf_multi_rank_06,
+        R.drawable.lf_multi_rank_07,
+        R.drawable.lf_multi_rank_08,
+        R.drawable.lf_multi_rank_09,
+        R.drawable.lf_multi_rank_10
     };
 
     private EditorialArt() {}

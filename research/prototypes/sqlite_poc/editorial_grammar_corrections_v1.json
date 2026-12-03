@@ -1,0 +1,37 @@
+{
+  "version": "stage2-editorial-grammar-corrections-v1",
+  "baseline_manifest_sha256": "44edcacb53eee7646ef86f84787157d6f5a34c69eb669c892e718e6a5bdcdfa4",
+  "original_review_sha256": "e8340626350dec6115e83ffffe6338d0b946905ffe24b6798991640824730a5f",
+  "usage": "review-only",
+  "decision": "pending",
+  "apk_allowed": false,
+  "notes": [
+    {
+      "sense_id": "85fad39a-181b-5e65-ad75-028d12865942",
+      "language": "de",
+      "spelling": "über",
+      "field": "grammar",
+      "value": "Управление в значении положения «над»: дательный падеж, например über dem Tisch.",
+      "references": ["https://grammis.ids-mannheim.de/praepositionen/299685"]
+    },
+    {
+      "sense_id": "f1f658b6-3efd-5401-801a-85961860c3eb",
+      "language": "fr",
+      "spelling": "standard",
+      "field": "grammar",
+      "value": "Форма прилагательного одинакова в мужском и женском роде: un format standard, une version standard. Во множественном числе встречаются standard и standards.",
+      "references": [
+        "https://www.dictionnaire-academie.fr/article/A9S2772",
+        "https://vitrinelinguistique.oqlf.gouv.qc.ca/ressources-linguistiques/chroniques/des-standards-hors-norme"
+      ]
+    },
+    {
+      "sense_id": "40da4c43-f3be-50b7-b797-c0b79f8b69b7",
+      "language": "fr",
+      "spelling": "tout",
+      "field": "grammar",
+      "value": "Перед прилагательным наречие обычно сохраняет форму tout. Если прилагательное женского рода начинается с согласной или h aspiré, употребляется toute или toutes по числу.",
+      "references": ["https://vitrinelinguistique.oqlf.gouv.qc.ca/22907/la-grammaire/ladverbe/tout-employe-comme-adverbe"]
+    }
+  ]
+}

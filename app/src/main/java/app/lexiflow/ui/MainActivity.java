@@ -48,7 +48,7 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override protected void attachBaseContext(android.content.Context base) {
         Appearance.read(base).apply();
-        super.attachBaseContext(base);
+        super.attachBaseContext(InterfaceLanguage.read(base).wrap(base));
     }
 
     @Override protected void onCreate(Bundle savedState) {
@@ -260,14 +260,8 @@ public final class MainActivity extends AppCompatActivity {
         }
         TextView pageTitle = findViewById(R.id.title);
         pageTitle.setText(screen.title);
-        boolean coloredTitle = screen == Screen.REVIEW || screen == Screen.VOCABULARY || screen == Screen.COLLECTIONS;
-        boolean majorTitle = coloredTitle || screen == Screen.PROFILE;
-        pageTitle.setTextAppearance(majorTitle ? R.style.EditorialPageHeading : R.style.PageHeading);
-        pageTitle.setBackground(coloredTitle ? roundedSurface(screen == Screen.COLLECTIONS
-                ? R.color.blue_pearl : R.color.rose_pearl,16) : null);
-        pageTitle.setPadding(dp(coloredTitle ? 14 : 0),dp(coloredTitle ? 8 : 0),
-                dp(coloredTitle ? 14 : 0),dp(majorTitle ? (coloredTitle ? 10 : 16) : 0));
-        ((LinearLayout.LayoutParams)pageTitle.getLayoutParams()).bottomMargin = dp(coloredTitle ? 12 : 0);
+        applyHeading(pageTitle,R.style.EditorialPageHeading);
+        ((LinearLayout.LayoutParams)pageTitle.getLayoutParams()).bottomMargin = dp(12);
         boolean showTitle = screen != Screen.SEARCH && screen != Screen.ENTRY && screen != Screen.STUDY
                 && (screen != Screen.COLLECTIONS || model.collection()==0);
         findViewById(R.id.title).setVisibility(showTitle ? View.VISIBLE : View.GONE);
@@ -329,6 +323,7 @@ public final class MainActivity extends AppCompatActivity {
             rows.removeAllViews();
             addOutlineAction(rows,getString(R.string.appearance_setting,getString(appearanceLabel(Appearance.read(this)))),
                     this::chooseAppearance);
+            addOutlineAction(rows,getString(R.string.interface_language),this::chooseInterfaceLanguage);
             addOutlineAction(rows,getString(R.string.mastery_display) + " · " + getString(masteryModeLabel(model.masteryMode())),
                     this::chooseMasteryMode);
             addOutlineAction(rows,getString(R.string.study_language)+" · "+languageName(model.studyLanguage()),
@@ -445,7 +440,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private String languageName(String code) {
-        String name = java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.forLanguageTag("ru"));
+        String name = java.util.Locale.forLanguageTag(code).getDisplayLanguage(interfaceLocale());
         return name.isEmpty() ? code : name.substring(0,1).toUpperCase(java.util.Locale.ROOT)+name.substring(1);
     }
 
@@ -467,7 +462,7 @@ public final class MainActivity extends AppCompatActivity {
             var header = new LinearLayout(this);
             header.setGravity(android.view.Gravity.CENTER_VERTICAL);
             var heading = new TextView(this);
-            heading.setTextAppearance(R.style.PanelHeading);
+            applyHeading(heading,R.style.PanelHeading);
             heading.setTextSize(21);
             heading.setAccessibilityHeading(true);
             heading.setText(R.string.editorial_home_guides);
@@ -486,20 +481,15 @@ public final class MainActivity extends AppCompatActivity {
             filters.setSingleSelection(true);
             filters.setSelectionRequired(true);
             int[] labels = {R.string.guides_all,R.string.home_guides_methods,R.string.guides_app};
+            int[] ids = {R.id.home_filter_all,R.id.home_filter_methods,R.id.home_filter_app};
             for (int index = 0; index < labels.length; index++) {
-                var chip = new com.google.android.material.chip.Chip(this);
-                chip.setId(View.generateViewId());
+                var chip = (com.google.android.material.chip.Chip)getLayoutInflater()
+                        .inflate(R.layout.home_guide_filter,filters,false);
+                chip.setId(ids[index]);
                 chip.setText(labels[index]);
-                chip.setCheckable(true);
-                chip.setChecked(index == model.homeGuideFilter());
-                final int filter = index;
-                chip.setOnClickListener(v -> {
-                    if (model.homeGuideFilter() == filter) return;
-                    model.setHomeGuideFilter(filter);
-                    renderHomeCollections();
-                });
                 filters.addView(chip);
             }
+            filters.check(ids[model.homeGuideFilter()]);
             var filterScroll = new android.widget.HorizontalScrollView(this);
             filterScroll.setHorizontalScrollBarEnabled(false);
             filterScroll.addView(filters);
@@ -509,40 +499,15 @@ public final class MainActivity extends AppCompatActivity {
             var shelf = new LinearLayout(this);
             scroll.addView(shelf);
             guide.addView(scroll);
-            var category = switch (model.homeGuideFilter()) {
-                case 1 -> LearningGuides.Category.LANGUAGES;
-                case 2 -> LearningGuides.Category.APP;
-                default -> null;
-            };
-            for (var article : LearningGuides.visible(model.studyLanguage(),category)) {
-                var card = new com.google.android.material.card.MaterialCardView(this);
-                card.setCardElevation(0f);
-                card.setRadius(dp(14));
-                card.setStrokeWidth(dp(1));
-                card.setStrokeColor(getColor(R.color.editorial_divider));
-                card.setCardBackgroundColor(getColor(R.color.paper));
-                var tile = new LinearLayout(this);
-                tile.setOrientation(LinearLayout.VERTICAL);
-                tile.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-                tile.setPadding(dp(10),dp(8),dp(10),dp(8));
-                boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
-                var params = new LinearLayout.LayoutParams(dp(tablet ? 185 : 152),-2);
-                params.setMarginEnd(dp(12));
-                shelf.addView(card,params);
-                card.addView(tile);
-                tile.addView(editorialImage(EditorialArt.guide(article.title()),-1,tablet ? 88 : 72));
-                var title = inflateArticleDetail(tile);
-                title.setText(article.title());
-                title.setLines(3);
-                title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                tile.addView(title);
-                card.setContentDescription(getString(article.title()));
-                card.setFocusable(true);
-                card.setOnClickListener(v -> {
-                    model.selectGuide(article.title());
-                    open(Screen.GUIDES);
-                });
-            }
+            renderGuideCards(shelf);
+            filters.setOnCheckedStateChangeListener((group,checked) -> {
+                if (checked.isEmpty()) return;
+                for (int index = 0; index < ids.length; index++) {
+                    if (ids[index] == checked.get(0)) model.setHomeGuideFilter(index);
+                }
+                scroll.scrollTo(0,0);
+                renderGuideCards(shelf);
+            });
             if (!model.searchHistory().isEmpty()) addTextAction(guide,R.string.search_history,this::showSearchHistory);
         }
         var local = model.homeCollections.getValue();
@@ -551,15 +516,88 @@ public final class MainActivity extends AppCompatActivity {
         rows.setVisibility(hasPreview ? View.VISIBLE : View.GONE);
         if (!hasPreview) return;
         rows.removeAllViews();
-        rows.setVisibility(View.VISIBLE);
-        addSectionHeading(rows,getString(R.string.home_collection_heading));
+        var header = new LinearLayout(this);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        var heading = new TextView(this);
+        applyHeading(heading,R.style.PanelHeading);
+        heading.setText(R.string.home_collection_heading);
+        heading.setAccessibilityHeading(true);
+        header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        var all = addOutlineAction(header,getString(R.string.guides_all),() -> openCollection(0));
+        all.setContentDescription(getString(R.string.home_all_collections));
+        all.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+        rows.addView(header);
         for (var collection : collections) {
             View row = navigationRow(rows,R.drawable.ic_folder,collection.name,"",false,() -> openCollection(collection.id));
             TextView title = row.findViewById(R.id.row_title);
             title.setMaxLines(1);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
-        addTextAction(rows,R.string.guides_all,() -> openCollection(0));
+    }
+
+    private void renderGuideCards(LinearLayout shelf) {
+            shelf.removeAllViews();
+        var category = switch (model.homeGuideFilter()) {
+            case 1 -> LearningGuides.Category.LANGUAGES;
+            case 2 -> LearningGuides.Category.APP;
+            default -> null;
+        };
+        for (var article : LearningGuides.visible(model.studyLanguage(),category)) {
+            var card = new com.google.android.material.card.MaterialCardView(this);
+            card.setCardElevation(0f);
+            card.setRadius(dp(14));
+            card.setStrokeWidth(dp(1));
+            card.setStrokeColor(getColor(R.color.editorial_divider));
+            card.setCardBackgroundColor(getColor(R.color.paper));
+            var tile = new LinearLayout(this);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setPadding(dp(10),dp(8),dp(10),dp(8));
+            boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+            var params = new LinearLayout.LayoutParams(dp(tablet ? 185 : 152),-2);
+            params.setMarginEnd(dp(12));
+            shelf.addView(card,params);
+            card.addView(tile);
+            var illustration = editorialImage(EditorialArt.guide(article.title()),tablet ? 92 : 72,tablet ? 78 : 64);
+            ((LinearLayout.LayoutParams)illustration.getLayoutParams()).gravity = android.view.Gravity.CENTER_HORIZONTAL;
+            tile.addView(illustration);
+            var title = inflateArticleDetail(tile);
+            title.setText(article.title());
+            title.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            title.setLines(3);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            var titleLayout = new LinearLayout.LayoutParams(-1,-2);
+            titleLayout.topMargin = dp(8);
+            tile.addView(title,titleLayout);
+            card.setContentDescription(getString(article.title()));
+            card.setFocusable(true);
+            card.setOnClickListener(v -> {
+                model.selectGuide(article.title());
+                open(Screen.GUIDES);
+            });
+        }
+    }
+
+    private void applyHeading(TextView view,int appearance) {
+        view.setTextAppearance(appearance);
+        view.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(this,R.font.literata));
+    }
+
+    private java.util.Locale interfaceLocale() {
+        return getResources().getConfiguration().getLocales().get(0);
+    }
+
+    private void chooseInterfaceLanguage() {
+        var current = InterfaceLanguage.read(this);
+        String[] choices = {getString(R.string.interface_russian),getString(R.string.interface_english)};
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.interface_language)
+                .setSingleChoiceItems(choices,current.ordinal(),(dialog,index) -> {
+                    dialog.dismiss();
+                    var selected = InterfaceLanguage.values()[index];
+                    if (selected == current) return;
+                    rememberSearchPosition();
+                    selected.save(this);
+                    recreate();
+                }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
     private java.util.List<CuratedCollections.Collection> currentCuratedTopics() {
@@ -708,17 +746,20 @@ public final class MainActivity extends AppCompatActivity {
         var metadata = new java.util.ArrayList<>(entry.metadata());
         if (sense != null) metadata.addAll(sense.metadata());
         View hero = getLayoutInflater().inflate(R.layout.article_hero,rows,false);
-        ((TextView)hero.findViewById(R.id.article_word)).setText(TranslationDisplay.russian(entry.spelling()));
+        TextView word = hero.findViewById(R.id.article_word);
+        applyHeading(word,R.style.EditorialWord);
+        word.setText(TranslationDisplay.russian(entry.spelling()));
         TextView posTag = hero.findViewById(R.id.article_pos_tag);
         String pos = displayPart(sense != null && sense.pos() != null ? sense.pos() : entry.pos(),entry.language());
         posTag.setVisibility(pos.isEmpty() ? View.GONE : View.VISIBLE);
-        posTag.setText(pos);
+        posTag.setText(shortPartOfSpeech(pos));
+        posTag.setContentDescription(pos);
         if (sense != null && model.masteryMode().shows(view.mastery() != null)) {
             addMasteryRing(hero.findViewById(R.id.article_word_line),
                     view.mastery() == null ? app.lexiflow.data.MasteryState.EMPTY : view.mastery());
         }
         var pronunciations = metadataValues(metadata,"ipa","pronunciation");
-        if (!inStudy && !pronunciations.isEmpty()) addTranscriptions(hero.findViewById(R.id.article_ipa),pronunciations);
+        if (!pronunciations.isEmpty()) addTranscriptions(hero.findViewById(R.id.article_ipa),pronunciations);
         TextView translation = hero.findViewById(R.id.article_translation);
         translation.setText(translations.isEmpty() ? getString(R.string.article_no_translation) : translations.get(0));
         TextView variants = hero.findViewById(R.id.article_variants);
@@ -728,7 +769,7 @@ public final class MainActivity extends AppCompatActivity {
         addPronunciation(hero.findViewById(R.id.article_word_line),entry.spelling(),entry.language());
         if (view.synthetic()) addDetail(hero.findViewById(R.id.article_hero_content),getString(R.string.dictionary_synthetic));
         rows.addView(hero);
-        if (!inStudy) {
+        if (!inStudy || view.added()) {
             var add = addAction(rows,getString(view.added() ? R.string.word_in_vocabulary : R.string.add_word),
                     () -> model.addWord(view,sense));
             add.setEnabled(!view.added());
@@ -754,18 +795,31 @@ public final class MainActivity extends AppCompatActivity {
         articleExamples(rows,sense,metadata);
         var details = articleDetails(entry,sense,metadata);
         if (!details.isEmpty()) expandable(rows,R.string.article_more,content -> addDetail(content,String.join("\n\n",details)));
-        if (!inStudy && view.note() != null && !view.note().isBlank()) {
+        if (view.note() != null && !view.note().isBlank()) {
             addDetail(addBlock(rows,getString(R.string.editorial_personal_note)),view.note());
         }
         var levels = metadataValues(metadata,"cefr");
         if (!levels.isEmpty()) addSectionHeading(rows,getString(R.string.article_level,String.join(" · ",levels)));
         var credits = articleCredits(entry);
-        if (!credits.isEmpty()) expandable(rows,R.string.article_sources,content -> addDetail(content,credits));
-        if (sense != null) addOutlineAction(rows,getString(view.manualKnown() ? R.string.study_unmark_known : R.string.study_mark_known),
+        if (!credits.isEmpty()) expandable(rows,R.string.article_sources,content -> addDetail(content,credits),true);
+        if (sense != null) addAction(rows,getString(view.manualKnown() ? R.string.study_unmark_known : R.string.study_mark_known),
                 () -> {
                     if (inStudy) model.toggleStudyKnown(view,sense);
                     else model.toggleManualKnown(view,sense);
-                });
+                }).setEnabled(!inStudy || !model.markingStudyKnown());
+    }
+
+    private String shortPartOfSpeech(String part) {
+        int[] full = {R.string.pos_noun,R.string.pos_verb,R.string.pos_adjective,R.string.pos_adverb,
+                R.string.pos_pronoun,R.string.pos_preposition,R.string.pos_numeral,R.string.pos_interjection,
+                R.string.pos_particle};
+        int[] abbreviations = {R.string.short_noun,R.string.short_verb,R.string.short_adjective,R.string.short_adverb,
+                R.string.short_pronoun,R.string.short_preposition,R.string.short_numeral,R.string.short_interjection,
+                R.string.short_particle};
+        for (int i = 0; i < full.length; i++) {
+            if (getString(full[i]).equals(part)) return getString(abbreviations[i]);
+        }
+        return part;
     }
 
     private int masteryModeLabel(MasteryDisplay.Mode mode) {
@@ -888,16 +942,21 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void expandable(LinearLayout rows,int title,java.util.function.Consumer<LinearLayout> fill) {
-        var card = editorialCard(rows,R.color.editorial_surface);
+        expandable(rows,title,fill,false);
+    }
+
+    private void expandable(LinearLayout rows,int title,java.util.function.Consumer<LinearLayout> fill,boolean quiet) {
         var stack = new LinearLayout(this);
         stack.setOrientation(LinearLayout.VERTICAL);
-        card.addView(stack);
+        if (quiet) rows.addView(stack,new LinearLayout.LayoutParams(-1,-2));
+        else editorialCard(rows,R.color.editorial_surface).addView(stack);
         var content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setVisibility(View.GONE);
         int inset = dp(16);
         content.setPadding(inset,0,inset,inset);
         MaterialButton button = addAction(stack,R.layout.text_action_row,getString(title),() -> {});
+        if (quiet) button.setTextColor(getColor(R.color.secondary_text));
         button.setPaddingRelative(inset,dp(8),inset,dp(8));
         button.setIconResource(R.drawable.ic_expand);
         button.setIconGravity(MaterialButton.ICON_GRAVITY_END);
@@ -1156,9 +1215,13 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         findViewById(R.id.title).setVisibility(View.GONE);
-        illustratedRow(rows,EditorialArt.collection(selected.title()),getString(selected.title()),
-                getString(R.string.editorial_deck_brand)+" · "+languageName(selected.language())
-                        +" · "+wordCount(selected.words().size()),null);
+        var title = new TextView(this);
+        applyHeading(title,R.style.EditorialPageHeading);
+        title.setText(selected.title());
+        title.setAccessibilityHeading(true);
+        rows.addView(title);
+        addDetail(rows,getString(R.string.editorial_deck_brand)+" · "+languageName(selected.language())
+                +" · "+wordCount(selected.words().size()));
         addAction(rows,getString(R.string.editorial_deck_study),() -> model.practiceCurated(selected));
         addOutlineAction(rows,getString(R.string.curated_copy),() -> model.copyCurated(selected,getString(selected.title())))
                 .setGravity(android.view.Gravity.CENTER);
@@ -1568,13 +1631,7 @@ public final class MainActivity extends AppCompatActivity {
                     model.assignmentCollections(language,collections -> {
                         if (isFinishing() || isDestroyed() || !model.canOpenTeacher()) return;
                         if (collections.isEmpty()) {
-                            new MaterialAlertDialogBuilder(this).setTitle(R.string.teacher_choose_deck)
-                                    .setMessage(R.string.teacher_no_decks)
-                                    .setNegativeButton(android.R.string.cancel,null)
-                                    .setNeutralButton(R.string.create_collection,(empty,which) ->
-                                            openTeacherCollections(language,false,true))
-                                    .setPositiveButton(R.string.teacher_open_editorial,(empty,which) ->
-                                            openTeacherCollections(language,true,false)).show();
+                            showTeacherCollectionOptions(link,language);
                             return;
                         }
                         var names = collections.stream().map(row -> row.title()+" · "+wordCount(row.wordCount()))
@@ -1591,14 +1648,38 @@ public final class MainActivity extends AppCompatActivity {
                 }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
-    private void openTeacherCollections(String language,boolean editorial,boolean create) {
-        if (!model.canOpenTeacher() || !model.selectLanguage(language)) return;
-        query.setText(model.query());
-        savedQuery.setText(model.savedQuery());
-        model.open(Screen.TEACHER);
-        model.showEditorialDecks(editorial);
-        openCollection(0);
-        if (create) collectionName(null);
+    private void showTeacherCollectionOptions(GuestApi.Link link,String language) {
+        String[] actions = {getString(R.string.create_collection),getString(R.string.teacher_open_editorial)};
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.teacher_no_decks_title)
+                .setItems(actions,(dialog,which) -> {
+                    if (!model.canOpenTeacher()) return;
+                    if (which == 0) collectionName(null,language);
+                    else chooseTeacherEditorial(link,language);
+                }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    private void chooseTeacherEditorial(GuestApi.Link link,String language) {
+        var catalog = model.curatedCollections.getValue();
+        if (catalog == null) {
+            Toast.makeText(this,R.string.curated_loading,Toast.LENGTH_SHORT).show();
+            return;
+        }
+        var topics = catalog.stream().filter(topic -> language.equals(topic.language()))
+                .collect(java.util.stream.Collectors.toList());
+        var dialog = new MaterialAlertDialogBuilder(this).setTitle(R.string.curated_collections)
+                .setNegativeButton(android.R.string.cancel,null);
+        if (topics.isEmpty()) dialog.setMessage(R.string.teacher_no_editor_decks);
+        else dialog.setItems(topics.stream().map(topic -> getString(topic.title())+" · "+wordCount(topic.words().size()))
+                .toArray(String[]::new),(picker,index) -> {
+                    var topic = topics.get(index);
+                    new MaterialAlertDialogBuilder(this).setTitle(topic.title())
+                            .setNegativeButton(android.R.string.cancel,null)
+                            .setPositiveButton(R.string.curated_copy,(confirmation,which) ->
+                                    model.copyTeacherCollection(topic,getString(topic.title()),() -> {
+                                        if (!isFinishing() && !isDestroyed()) chooseTeacherCollection(link);
+                                    })).show();
+                });
+        dialog.show();
     }
 
     private void renderProgress(LinearLayout rows,TextView heading,TextView body,FoundationViewModel.PersonalView state) {
@@ -1612,7 +1693,7 @@ public final class MainActivity extends AppCompatActivity {
             var labels = new String[languages.size()+1];
             labels[0] = getString(R.string.progress_all_languages);
             for (int i=0;i<languages.size();i++) {
-                labels[i+1] = java.util.Locale.forLanguageTag(languages.get(i)).getDisplayLanguage(new java.util.Locale("ru"));
+                labels[i+1] = languageName(languages.get(i));
             }
             addOutlineAction(rows,labels[position],() -> new MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.progress_language_filter).setSingleChoiceItems(labels,position,(dialog,which) -> {
@@ -1637,19 +1718,29 @@ public final class MainActivity extends AppCompatActivity {
         var first = metricRow(rows);
         addMetric(first,stats.known(),R.string.editorial_known_words);
         addMetric(first,stats.learning(),R.string.editorial_learning_words);
-        var second = metricRow(rows);
-        addMetric(second,stats.currentStreak(),R.string.editorial_streak);
-        addMetric(second,stats.completed(),R.string.editorial_study_tasks);
-        addDetail(rows,getString(R.string.progress_stage2_streaks,stats.currentStreak(),stats.bestStreak()));
+        addDetail(rows,getString(R.string.progress_tasks_value,stats.completed()));
+        var streaks = editorialCard(rows,R.color.paper);
+        var values = new LinearLayout(this);
+        values.setBaselineAligned(false);
+        values.setPadding(dp(6),0,dp(6),0);
+        streaks.addView(values);
+        addMetric(values,stats.currentStreak(),R.string.current_streak_caption);
+        addMetric(values,stats.bestStreak(),R.string.best_streak_caption);
         findViewById(R.id.screen_panel).setVisibility(View.GONE);
+        if (ranks != null) expandable(rows,R.string.rank_information,content -> {
+            addSectionHeading(content,getString(R.string.editorial_general_ranks));
+            addDetail(content,getString(R.string.rank_general_description));
+            addRankGrid(content,ranks.general(),false);
+            if (ranks.showMultilingual()) {
+                addSectionHeading(content,getString(R.string.editorial_multilingual_ranks));
+                addDetail(content,getString(R.string.rank_multilingual_description));
+                addRankGrid(content,ranks.multilingual(),true);
+            }
+            addDetail(content,getString(R.string.progress_stage2_definition));
+        });
         var activity = addBlock(rows,getString(R.string.progress_calendar));
+        ((TextView)activity.getChildAt(0)).setGravity(android.view.Gravity.CENTER_HORIZONTAL);
         renderActivityCalendar(activity,stats,calendarMonth);
-        if (ranks != null) {
-            expandable(rows,R.string.editorial_general_ranks,content -> addRankGrid(content,ranks.general(),false));
-            expandable(rows,R.string.editorial_multilingual_ranks,content -> addRankGrid(content,ranks.multilingual(),true));
-        }
-        expandable(rows,R.string.editorial_statistics_info,
-                content -> addDetail(content,getString(R.string.progress_stage2_definition)));
         addAction(rows,getString(R.string.study_home),() -> open(Screen.REVIEW));
     }
 
@@ -1696,7 +1787,7 @@ public final class MainActivity extends AppCompatActivity {
         rows.addView(calendar);
         var today = java.time.LocalDate.now();
         var current = java.time.YearMonth.from(today);
-        var locale = java.util.Locale.forLanguageTag("ru");
+        var locale = interfaceLocale();
         var monthTitle = java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy",locale);
         var dateFormat = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy",locale);
         var controls = metricRow(calendar);
@@ -1835,7 +1926,10 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void collectionName(PersonalDatabase.Collection existing) {
-        String language = model.studyLanguage();
+        collectionName(existing,model.studyLanguage());
+    }
+
+    private void collectionName(PersonalDatabase.Collection existing,String language) {
         EditText name = new EditText(this);
         name.setSingleLine(true);
         name.setHint(R.string.collection_name);
@@ -1847,13 +1941,14 @@ public final class MainActivity extends AppCompatActivity {
             String value = name.getText().toString().trim();
             if (value.isEmpty()) { name.setError(getString(R.string.collection_name)); return; }
             var state = model.personalView.getValue();
-            if (state != null && state.collections().stream().anyMatch(row -> row.name.equals(value)
+            if (state != null && state.collections().stream().anyMatch(row -> language.equals(row.targetLang) && row.name.equals(value)
                     && (existing == null || row.id != existing.id))) {
                 name.setError(getString(R.string.collection_duplicate));
                 return;
             }
             model.changePersonal(library -> {
                 if (existing == null) {
+                    if (library.collections(language).stream().anyMatch(row -> row.name.equals(value))) return;
                     var collection = new PersonalDatabase.Collection();
                     collection.name = value;
                     collection.targetLang = language;
@@ -1875,12 +1970,12 @@ public final class MainActivity extends AppCompatActivity {
         var header = new LinearLayout(this);
         header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         var title = new TextView(this);
-        title.setTextAppearance(R.style.PageHeading);
+        applyHeading(title,R.style.PageHeading);
         title.setAccessibilityHeading(true);
         title.setText(collection.name);
         header.addView(title,new LinearLayout.LayoutParams(0,android.view.ViewGroup.LayoutParams.WRAP_CONTENT,1));
         menuIcon(header,getString(R.string.collection_actions),anchor -> collectionMenu(anchor,collection));
-        controls.addView(header);
+        rows.addView(header,rows.indexOfChild(management));
         addDetail(controls,getString(R.string.collection_words,state.rowCount()));
         Runnable addWords = () -> {
             if (state.collectionCandidates().isEmpty()) open(Screen.SEARCH);
@@ -2344,6 +2439,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void addSectionHeading(LinearLayout rows,CharSequence title) {
         TextView heading = (TextView)getLayoutInflater().inflate(R.layout.section_heading,rows,false);
+        applyHeading(heading,R.style.PanelHeading);
         heading.setText(title);
         rows.addView(heading);
     }
@@ -2353,7 +2449,7 @@ public final class MainActivity extends AppCompatActivity {
         rows.addView(block);
         LinearLayout content = block.findViewById(R.id.block_items);
         TextView heading = new TextView(this);
-        heading.setTextAppearance(R.style.PanelHeading);
+        applyHeading(heading,R.style.PanelHeading);
         heading.setAccessibilityHeading(true);
         heading.setText(title);
         content.addView(heading);

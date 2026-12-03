@@ -8,7 +8,9 @@ final class LearningRanks {
     private static final int[] MULTILINGUAL = {5, 10, 25, 50, 100, 200, 400, 800, 1200, 2000};
 
     record Rank(int index,int remaining) {}
-    record Summary(Rank general,Rank multilingual) {}
+    record Summary(Rank general,Rank multilingual) {
+        boolean showMultilingual() { return multilingual.index() >= 0 || multilingual.remaining() < MULTILINGUAL[0]; }
+    }
 
     static int threshold(boolean multilingual,int index) {
         return (multilingual ? MULTILINGUAL : GENERAL)[index];

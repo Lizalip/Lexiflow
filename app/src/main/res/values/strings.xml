@@ -35,7 +35,7 @@
     <string name="quiz_completed_tasks">Заданий выполнено</string>
     <string name="quiz_newly_known">Новых усвоенных слов</string>
     <string name="quiz_correct">Верно</string>
-    <string name="quiz_incorrect">Попробуйте запомнить правильный вариант.</string>
+    <string name="quiz_incorrect">Неверно</string>
     <string name="quiz_continue">Далее</string>
     <string name="study_preparation">Подготовка занятия</string>
     <string name="study_prepared">Заданий — %1$d\nНовых слов — %2$d · На повторение — %3$d</string>

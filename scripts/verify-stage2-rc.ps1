@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][ValidateSet('demo','guest')][string]$Edition,
     [string]$Serial,
-    [ValidateSet('dictionary','collections','collections-en','collections-de','collections-es','collections-fr','collections-it','regression','ui','learning','catalog-ui','guide-ui','teacher-ui')][string[]]$Check = @(
+    [ValidateSet('dictionary','collections','collections-en','collections-de','collections-es','collections-fr','collections-it','regression','ui','learning','catalog-ui','guide-ui','teacher-ui','teacher-study','locale-ui')][string[]]$Check = @(
         'dictionary','collections','regression'
     ),
     [string]$Sdk = $env:ANDROID_HOME,
@@ -11,7 +11,9 @@ param(
     [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$TestSha256,
     [switch]$FinalPolish,
     [switch]$Acceptance,
-    [switch]$DefenceFinal
+    [switch]$DefenceFinal,
+    [switch]$OwnerAcceptance,
+    [switch]$ReleaseFreeze
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,8 +36,8 @@ if ($PolishVariant) {
     if (!$CandidateSha256 -or !$TestSha256 -or ($Edition -eq 'demo') -ne ($PolishVariant -eq 'Demo')) {
         throw 'Pass both published SHA-256 values and the matching Demo or Guest edition.'
     }
-    $polish = Join-Path $root $(if ($DefenceFinal) { 'artifacts/stage2-defence-final' } elseif ($Acceptance) { 'artifacts/stage2-acceptance' } elseif ($FinalPolish) { 'artifacts/stage2-final-polish' } else { 'artifacts/stage2-uiux-polish' })
-    $prefix = if ($DefenceFinal) { 'Defence-Final' } elseif ($Acceptance) { 'Acceptance' } elseif ($FinalPolish) { 'Final' } else { 'UIUX' }
+    $polish = Join-Path $root $(if ($ReleaseFreeze) { 'artifacts/stage2-release-freeze' } elseif ($OwnerAcceptance) { 'artifacts/stage2-owner-acceptance' } elseif ($DefenceFinal) { 'artifacts/stage2-defence-final' } elseif ($Acceptance) { 'artifacts/stage2-acceptance' } elseif ($FinalPolish) { 'artifacts/stage2-final-polish' } else { 'artifacts/stage2-uiux-polish' })
+    $prefix = if ($ReleaseFreeze) { 'Release-Freeze' } elseif ($OwnerAcceptance) { 'Owner-Acceptance' } elseif ($DefenceFinal) { 'Defence-Final' } elseif ($Acceptance) { 'Acceptance' } elseif ($FinalPolish) { 'Final' } else { 'UIUX' }
     $apk = Join-Path $polish "LexiFlow-Stage2-$prefix-$PolishVariant.apk"
     $test = Join-Path $polish "LexiFlow-Stage2-$prefix-$PolishVariant-androidTest.apk"
     $expected = @($CandidateSha256,$TestSha256)
@@ -57,6 +59,8 @@ $groups = @{
     'catalog-ui' = @{ Expected = 1; Selectors = "$pilot#editorialTabsShowEveryTopicAfterLanguageSwitchAndRestart" }
     'guide-ui' = @{ Expected = 1; Selectors = "$pilot#articleFilterChangesCarouselAndLibraryRemainsReachable" }
     'teacher-ui' = @{ Expected = 1; Selectors = "$pilot#demoTeacherNavigationTracksRoleAndLeavesRestrictedScreen" }
+    'teacher-study' = @{ Expected = 1; Selectors = "$pilot#teacherCopiesAndAssignsAnotherLanguageWhileStudyIsPaused" }
+    'locale-ui' = @{ Expected = 1; Selectors = "$pilot#interfaceLocaleKeepsDictionaryScopeAndRendersAllRankVectors" }
     regression = @{ Expected = 21; Selectors = (@(
         'app.lexiflow.ui.OfflinePronunciationTest',
         'app.lexiflow.data.DictionarySearchTest',
@@ -66,7 +70,7 @@ $groups = @{
         'app.lexiflow.ui.R07AssignmentTest'
     ) -join ',') }
 }
-if ($Acceptance -or $DefenceFinal) {
+if ($Acceptance -or $DefenceFinal -or $OwnerAcceptance -or $ReleaseFreeze) {
     $collectionMethods = [ordered]@{ en='englishCollections'; de='germanCollections'; es='spanishCollections'
         fr='frenchCollections'; it='italianCollections' }
     foreach ($language in $collectionMethods.Keys) {

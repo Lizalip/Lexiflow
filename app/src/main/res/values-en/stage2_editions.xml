@@ -1,0 +1,68 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="demo_edition_title">Demo mode</string>
+    <string name="demo_edition_description">Choose a local demonstration mode. Premium is free in this build, with no registration or charges.</string>
+    <string name="demo_choose_free">Demo Free</string>
+    <string name="demo_choose_premium">Demo Premium</string>
+    <string name="demo_choose_role">Demonstration role</string>
+    <string name="demo_mode_free">Demo Free</string>
+    <string name="demo_mode_student">Demo Premium · Student</string>
+    <string name="demo_mode_teacher">Demo Premium · Teacher. Role saved locally.</string>
+    <string name="demo_change_mode">Change demo mode</string>
+    <string name="guest_edition_title">Guest access</string>
+    <string name="guest_edition_description">Free mode. The dictionary and learning are available without an account.</string>
+    <string name="guest_unconfigured">Telegram account access is available in a build with a configured server.</string>
+    <string name="guest_account">LexiFlow account</string>
+    <string name="guest_student">Student</string>
+    <string name="guest_teacher">Teacher</string>
+    <string name="guest_premium">Premium</string>
+    <string name="guest_test_premium">Server-confirmed Premium · test access</string>
+    <string name="guest_account_free">Free · account connected</string>
+    <string name="guest_open_telegram">Open the Telegram bot</string>
+    <string name="guest_register_telegram">Register or get a code in Telegram</string>
+    <string name="guest_telegram_unavailable">Could not open the Telegram link.</string>
+    <string name="guest_enter_code">Enter one-time code</string>
+    <string name="guest_code_description">Get an app connection code from the bot. It is valid for 10 minutes.</string>
+    <string name="guest_connect">Sign in</string>
+    <string name="guest_invalid_code">Enter a valid 22-character code from the bot.</string>
+    <string name="guest_code_rejected">The code is invalid, expired or already used. Request a new one in Telegram.</string>
+    <string name="guest_code_rate_limited">Too many attempts. Try again in a minute.</string>
+    <string name="guest_refresh">Refresh account</string>
+    <string name="guest_logout">Sign out</string>
+    <string name="guest_logout_confirm">Sign out on this device? Your personal dictionary and progress will remain.</string>
+    <string name="guest_request_in_progress">Checking account details…</string>
+    <string name="guest_request_error">Request failed. Check your connection and refresh your account.</string>
+    <string name="guest_shared_progress_blocked">Different accounts have been used in this device profile. Use a separate Android profile to share progress.</string>
+    <string name="guest_dashboard_error">Connections and assignments could not be loaded. Refresh your account.</string>
+    <string name="guest_session_expired">Session expired. Get a new connection code from the bot.</string>
+    <string name="guest_local_logout">Signed out on this device. The server did not confirm session revocation.</string>
+    <string name="guest_assignments">Connections and assignments</string>
+    <string name="teacher_cabinet">Teacher dashboard</string>
+    <string name="guest_teacher_premium_required">The dashboard requires a teacher account with active Premium.</string>
+    <string name="demo_teacher_student">Demo student</string>
+    <string name="demo_teacher_notice">Local simulation. Assignments and progress are visible only during this app session.</string>
+    <string name="demo_teacher_starter">Assign a ready-made collection</string>
+    <string name="demo_teacher_practice">Practice as the demo student</string>
+    <string name="demo_teacher_progress">Refresh demo progress</string>
+    <string name="guest_invite">Share an invitation with a teacher</string>
+    <string name="guest_revoke_link">Revoke connection</string>
+    <string name="guest_revoke_confirm">Revoke this connection? Access to its assignments will be closed.</string>
+    <string name="guest_assign_collection">Assign collection</string>
+    <string name="guest_assign_confirm">Assign “%1$s” to student %2$s? The title and list of senses from the shared dictionary will be sent.</string>
+    <string name="guest_assignment_invalid">An assignment requires a collection of 1–500 available senses in one language, with a title up to 120 characters.</string>
+    <string name="guest_assignment_incompatible">Assignments incompatible with the installed dictionary: %1$d.</string>
+    <string name="guest_assignment_progress">Mastered %1$d of %2$d senses</string>
+    <string name="guest_assignment_pending">Assigned senses: %1$d. Progress has not been shared yet.</string>
+    <string name="guest_assignment_language">Language: %1$s</string>
+    <string name="guest_assignment_student">Student: %1$s</string>
+    <string name="guest_assignment_teacher">Teacher: %1$s</string>
+    <string name="guest_assignment_words">Words in the assignment</string>
+    <string name="guest_assignment_practice">Start session</string>
+    <string name="guest_sync_progress">Share mastered-sense count</string>
+    <string name="guest_revoke_assignment">Revoke assignment</string>
+    <string name="guest_revoke_assignment_confirm">Revoke access to this assignment?</string>
+    <string-array name="demo_roles">
+        <item>Student</item>
+        <item>Teacher</item>
+    </string-array>
+</resources>

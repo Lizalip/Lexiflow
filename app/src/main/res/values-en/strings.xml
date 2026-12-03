@@ -1,0 +1,339 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="study_language">Study language</string>
+    <string name="dictionary_pilot_language">%1$s · pilot</string>
+    <string name="dictionary_pilot_notice">Research pilot · limited vocabulary</string>
+    <string name="dictionary_pilot_details">The German, Spanish, French and Italian dictionaries are limited research pilots for internal evaluation.</string>
+    <string name="language_finish_study">Finish or end the current session in Learning.</string>
+    <string name="language_assignment_scope">Select the assignment language in Search.</string>
+    <string name="search_history">Recent searches</string>
+    <string name="language_english">English</string>
+    <string name="language_german">German</string>
+    <string name="search_direction_pair">%1$s → %2$s</string>
+    <string name="search_history_open">Search again</string>
+    <string name="search_history_remove">Remove search</string>
+    <string name="search_history_clear">Clear history</string>
+    <string name="search_history_clear_confirm">Clear search history for %1$s?</string>
+    <string name="quiz_no_due">No words are due for review yet.</string>
+    <string name="quiz_no_new">Add a new word from the dictionary to get started.</string>
+    <string name="quiz_length">Up to %1$d tasks</string>
+    <string name="quiz_select_length">Session length</string>
+    <string name="quiz_none_available">Not enough words for an unambiguous exercise yet.</string>
+    <string name="quiz_saving">Saving results…</string>
+    <string name="quiz_retry_save">Retry saving</string>
+    <string name="quiz_correct_option">Correct option: %1$s</string>
+    <string name="quiz_wrong_option">Incorrect option: %1$s</string>
+    <string name="quiz_instruction">%1$s · Choose the matching dictionary translation</string>
+    <string name="quiz_personal_instruction">Choose your saved translation</string>
+    <string name="quiz_written_instruction">Write the translation · %1$s</string>
+    <string name="quiz_letters_instruction">Complete the spelling</string>
+    <string name="quiz_context_choice_instruction">Choose the missing word</string>
+    <string name="quiz_context_input_instruction">Enter the missing word</string>
+    <string name="quiz_answer_hint">Your answer</string>
+    <string name="quiz_submit">Check</string>
+    <string name="quiz_expected_answer">Correct answer: %1$s</string>
+    <string name="quiz_completed_tasks">Tasks completed</string>
+    <string name="quiz_newly_known">Newly mastered words</string>
+    <string name="quiz_correct">Correct</string>
+    <string name="quiz_continue">Next</string>
+    <string name="study_preparation">Preparing your session</string>
+    <string name="study_prepared">Tasks: %1$d\nNew words: %2$d · Review: %3$d</string>
+    <string name="study_begin">Start</string>
+    <string name="study_done">Done</string>
+    <string name="study_free_mode">Free</string>
+    <string name="study_demo_premium">Demo Premium</string>
+    <string name="study_demo_settings">Demo settings</string>
+    <string name="study_use_free">Switch to Free</string>
+    <string name="study_enabled_types">Exercise types</string>
+    <string name="study_type_choice">Multiple-choice translation</string>
+    <string name="study_type_written">Written translation</string>
+    <string name="study_type_letters">Missing letters</string>
+    <string name="study_type_context">Word in context</string>
+    <string name="study_type_required">Select at least one exercise type.</string>
+    <string name="study_available_types">Available exercise types</string>
+    <string name="study_no_selected_types">Your selected exercise types are unavailable for these words. Open learning settings and select an available type.</string>
+    <string name="study_tier_summary">Free includes the dictionary, collections, statistics and up to 20 tasks. Premium lets you choose exercise types and session length.</string>
+    <string name="search_no_match_help">Check the spelling or enter the first few letters.</string>
+    <string name="article_usage">Usage examples</string>
+    <string name="article_more_examples">More examples</string>
+    <string name="expand_section">Expand “%1$s”</string>
+    <string name="collapse_section">Collapse “%1$s”</string>
+    <string name="app_name">LexiFlow</string>
+    <string name="search">Search</string>
+    <string name="profile">Profile</string>
+    <string name="profile_statistics">Statistics</string>
+    <string name="dictionary_greeting">What word are we looking for?</string>
+    <string name="home_collection_heading">My collections</string>
+    <string name="direction_accessibility">Direction: %1$s. Tap to switch.</string>
+    <string name="vocabulary">My dictionary</string>
+    <string name="review">Learning</string>
+    <string name="study_session">Flashcards</string>
+    <string name="study_loading">Preparing cards</string>
+    <string name="study_loading_body">Loading your learning session.</string>
+    <string name="study_today">Today’s plan</string>
+    <string name="study_today_body">Start with new words or review words you have studied.</string>
+    <string name="study_up_to_date">You are all caught up. Find a new word or open a collection.</string>
+    <string name="study_by_collection">Study a collection</string>
+    <string name="study_choices">Choose a session</string>
+    <string name="study_saved_now">Study now</string>
+    <string name="saved_filters">Filters and sorting</string>
+    <string name="collection_empty">Add words from your personal dictionary.</string>
+    <string name="collection_add_saved">Add words</string>
+    <string name="collection_add_recent">Recently saved words</string>
+    <string name="study_assess">How well did you recall the answer?</string>
+    <string name="progress_library">My dictionary and learning</string>
+    <string name="progress_stage2_summary">Known words: %1$d · Learning: %2$d</string>
+    <string name="progress_stage2_streaks">Current streak: %1$d d · Best: %2$d d</string>
+    <string name="progress_stage2_definition">A word is counted as known when at least one of its senses has been mastered. Words are counted separately for each language. Activity is based on recorded answers.</string>
+    <string name="progress_ready">Recommended for review: %1$d</string>
+    <string name="progress_language_filter">Statistics language</string>
+    <string name="progress_all_languages">All languages</string>
+    <string name="progress_calendar">Learning calendar</string>
+    <string name="progress_calendar_day">%1$s. Answers: %2$d</string>
+    <string name="rank_more">Words to the next rank: %1$d</string>
+    <string name="rank_more_multilingual">Words to the next rank in your second-highest-progress language: %1$d</string>
+    <string name="rank_multilingual_pending">Multilingual rank is not unlocked yet</string>
+    <string name="rank_maximum">Highest rank reached</string>
+    <string name="study_new_count">Learn new words · %1$d</string>
+    <string name="study_add_sense">Learn sense %1$d</string>
+    <string name="study_already_scheduled">This card is already scheduled. See Learning for its next review time.</string>
+    <string name="study_none_available">No cards available right now.</string>
+    <string name="study_find_word">Find a word in the dictionary</string>
+    <string name="study_open_saved">Open my words</string>
+    <string name="study_first_from_dictionary">Find a word, select a sense and tap Learn sense.</string>
+    <string name="study_first_from_saved">Open a saved word and create a card from its menu.</string>
+    <string name="study_collection">Study words</string>
+    <string name="study_home">Back to Learning</string>
+    <string name="study_resume">Continue session</string>
+    <string name="study_interrupt">End session</string>
+    <string name="study_mark_known">I know this word</string>
+    <string name="study_unmark_known">Undo known status</string>
+    <string name="study_position">Card %1$d of %2$d</string>
+    <string name="study_rating_with_interval">%1$s · %2$s</string>
+    <string name="study_minutes">in %1$d min</string>
+    <string name="study_days">in %1$d d</string>
+    <string name="settings">Settings</string>
+    <string name="appearance_title">Theme</string>
+    <string name="appearance_setting">Theme · %1$s</string>
+    <string name="appearance_light">Light</string>
+    <string name="appearance_dark">Dark</string>
+    <string name="appearance_system">System</string>
+    <string name="entry">Dictionary entry</string>
+    <string name="collections">Collections</string>
+    <string name="progress">Progress</string>
+    <string name="dictionary">Dictionary</string>
+    <string name="pair">English ↔ Russian</string>
+    <string name="query_hint">Word or phrase</string>
+    <string name="no_corpus">The dictionary is empty</string>
+    <string name="no_corpus_body">Entries will appear when a dictionary package is installed.</string>
+    <string name="no_entry">No entry selected</string>
+    <string name="no_entry_body">The selected word’s meanings and usage examples will appear here.</string>
+    <string name="no_words">No saved words</string>
+    <string name="no_words_body">Words and expressions you save from the dictionary will appear here.</string>
+    <string name="no_collections">No collections yet</string>
+    <string name="no_collections_body">Organize your saved words into themed collections.</string>
+    <string name="no_review">No cards to review</string>
+    <string name="no_review_body">Study cards will appear after you add words to your personal dictionary.</string>
+    <string name="no_progress">No learning activity yet</string>
+    <string name="no_progress_body">Your learning history will appear after your first reviews.</string>
+    <string name="no_settings">Language pair</string>
+    <string name="settings_body">The app works locally.</string>
+    <string name="mastery_display">Mastery indicators</string>
+    <string name="mastery_off">Off</string>
+    <string name="mastery_personal">Personal dictionary and collections</string>
+    <string name="mastery_all">Include the main dictionary</string>
+    <string name="mastery_accessibility">Mastery: %1$d%%</string>
+    <string name="open_entry">View dictionary entry</string>
+    <string name="open_collections">Open collections</string>
+    <string name="open_progress">View progress</string>
+    <string name="back">Back</string>
+    <string name="no_installed_dictionary">No dictionary package installed</string>
+    <string name="dictionary_loading">Loading dictionary…</string>
+    <string name="dictionary_preparing">Preparing dictionary package…</string>
+    <string name="dictionary_verifying">Verifying dictionary package…</string>
+    <string name="dictionary_activating">Activating verified dictionary…</string>
+    <string name="dictionary_previous_retained">Dictionary update failed. The previous dictionary is still available.</string>
+    <string name="dictionary_incompatible">Incompatible dictionary version</string>
+    <string name="dictionary_corrupted">Dictionary package is corrupted</string>
+    <string name="dictionary_error">Could not read the dictionary</string>
+    <string name="dictionary_prompt">Enter a search term</string>
+    <string name="dictionary_no_hits">No matches</string>
+    <string name="dictionary_no_hits_help">Check the translation direction and spelling, or enter the first few letters.\n%1$s</string>
+    <string name="try_other_direction">Switch translation direction</string>
+    <string name="clear_search">Clear search</string>
+    <string name="dictionary_hits">Matches</string>
+    <string name="dictionary_synthetic">Synthetic dataset for app testing</string>
+    <string name="dictionary_synthetic_pos">%1$s\nSynthetic dataset for app testing</string>
+    <string name="entry_unavailable">Entry unavailable in the current package</string>
+    <string name="sense_title">Sense %1$d</string>
+    <string name="article_meanings">Meanings and translations</string>
+    <string name="article_definition">Definition</string>
+    <string name="article_variants">Translation variants: %1$s</string>
+    <string name="article_other_translations">Other translations</string>
+    <string name="article_pronunciations">Pronunciation variants:</string>
+    <string name="article_show_pronunciations">All pronunciation variants</string>
+    <string name="article_level">CEFR level: %1$s</string>
+    <string name="article_more">More details</string>
+    <string name="add_word">Add to dictionary</string>
+    <string name="word_in_vocabulary">In my dictionary</string>
+    <string name="word_added_for_study">Added to My dictionary and Learning</string>
+    <string name="pronounce_word">Pronounce word</string>
+    <string name="pronounce_spelling">Pronounce “%1$s”</string>
+    <string name="pos_numeral">numeral</string>
+    <string name="pos_pronoun">pronoun</string>
+    <string name="pos_conjunction">conjunction</string>
+    <string name="pos_determiner">determiner</string>
+    <string name="pos_interjection">interjection</string>
+    <string name="pos_particle">particle</string>
+    <string name="pos_preposition">preposition</string>
+    <string name="pos_postposition">postposition</string>
+    <string name="pos_phrase">fixed expression</string>
+    <string name="pos_proverb">proverb</string>
+    <string name="article_definitions">Source definitions</string>
+    <string name="article_examples">Source examples</string>
+    <string name="article_no_translation">Translation unavailable.</string>
+    <string name="search_try_section">Try searching for</string>
+    <string name="article_sense_examples">Examples for this sense</string>
+    <string name="article_source_notes">Original entry notes</string>
+    <string name="article_sources">Sources and licenses</string>
+    <string name="selected_sense">from search results</string>
+    <string name="save_entry">Save entry</string>
+    <string name="pronounce_offline">Pronounce using offline voice</string>
+    <string name="pronunciation_error">The installed voice could not pronounce this entry</string>
+    <string name="pronunciation_unavailable">No offline voice is available for this language yet</string>
+    <string name="save_sense">Save sense %1$d</string>
+    <string name="personal_error">Could not update your personal dictionary</string>
+    <string name="saved_heading">Saved entries</string>
+    <string name="saved_count">Entries: %1$d</string>
+    <string name="collection_count">Collections: %1$d</string>
+    <string name="create_collection">Create collection</string>
+    <string name="rename_collection">Rename collection</string>
+    <string name="collection_name">Collection name</string>
+    <string name="collection_duplicate">This name is already in use</string>
+    <string name="collection_items">Entries in this collection</string>
+    <string name="remove_from_collection">Remove from collection</string>
+    <string name="create_collection_first">Create a collection first</string>
+    <string name="open_saved">Open entry</string>
+    <string name="custom_translation">My translation</string>
+    <string name="note">Note</string>
+    <string name="save">Save</string>
+    <string name="remove">Remove</string>
+    <string name="remove_saved">Remove this saved entry?</string>
+    <string name="remove_saved_message">Its translation, note and collection memberships will be removed. Review history will be retained.</string>
+    <string name="review_prompt">Recall the answer and check yourself.</string>
+    <string name="reveal">Show answer</string>
+    <string name="stats">Saved entries: %1$d\nCollections: %2$d\nCards: %3$d\nDue for review: %4$d\nReviews: %5$d\nSuccessful: %6$d\nUnsuccessful: %7$d</string>
+    <string name="dictionary_available">Dictionary installed</string>
+    <string name="install_debug_v2">Install V2 test package</string>
+    <string name="dictionary_updated">V2 test package activated</string>
+    <string name="dictionary_update_rejected">V2 test package not installed</string>
+    <string name="matched_form">Form: %1$s</string>
+    <string name="already_saved">This entry is already saved</string>
+    <string name="saved_notice">Entry saved</string>
+    <string name="edited_notice">Translation and note saved</string>
+    <string name="metadata_ipa">IPA</string>
+    <string name="metadata_pronunciation">Pronunciation variant</string>
+    <string name="metadata_region">Region</string>
+    <string name="metadata_style">Register</string>
+    <string name="metadata_definition">Definition</string>
+    <string name="metadata_gloss">Source gloss</string>
+    <string name="metadata_cefr">CEFR</string>
+    <string name="metadata_grammar">Grammar</string>
+    <string name="grammar_past">past tense</string>
+    <string name="grammar_past_participle">past participle</string>
+    <string name="grammar_present_participle">present participle</string>
+    <string name="grammar_gerund">gerund</string>
+    <string name="grammar_third_person_singular">third-person singular</string>
+    <string name="grammar_plural">plural</string>
+    <string name="grammar_comparative">comparative</string>
+    <string name="grammar_superlative">superlative</string>
+    <string name="word_forms">Word forms</string>
+    <string name="metadata_line">%1$s · %2$s\n%3$s</string>
+    <string name="metadata_content">%1$s · %2$s</string>
+    <string name="research_short_notice">Research edition · FreeDict</string>
+    <string name="research_details">About the dictionary package</string>
+    <string name="pos_noun">noun</string>
+    <string name="pos_verb">verb</string>
+    <string name="pos_adjective">adjective</string>
+    <string name="pos_adverb">adverb</string>
+    <string name="personal_page_range">%1$d–%2$d of %3$d</string>
+    <string name="personal_previous_page">Previous page</string>
+    <string name="personal_next_page">Next page</string>
+    <string name="source_context">Source context</string>
+    <string name="delete_collection">Delete collection</string>
+    <string name="confirm_delete_collection">Delete this collection?</string>
+    <string name="delete_collection_message">Words will remain in your personal dictionary. Their membership in this collection will be removed.</string>
+    <string name="review_session_finished">Session complete!</string>
+    <string name="study_new_mode">Learn new words</string>
+    <string name="study_review_mode">Review learned words</string>
+    <string name="study_no_words">No words available</string>
+    <string name="study_no_learned">No learned words yet</string>
+    <string name="study_review_early">Nothing is due for review. You can still practice.</string>
+    <string name="collection_words">Words: %1$d</string>
+    <string name="collection_actions">Collection actions</string>
+    <string name="collection_word_actions">Actions for “%1$s”</string>
+    <string name="collection_edit_word">Edit translation and note</string>
+    <string name="review_session_summary">Answers: %1$d\nSuccessful: %2$d\nUnsuccessful: %3$d</string>
+    <string name="show_all_saved">Show all entries</string>
+    <string name="show_saved_notes">With notes only</string>
+    <string name="no_saved_notes">No saved entries with notes yet.</string>
+    <string name="saved_query_hint">Search my dictionary</string>
+    <string name="no_saved_matches">No matching saved words.</string>
+    <string name="sort_by_recent">Recently saved first</string>
+    <string name="sort_by_spelling">Sort by spelling</string>
+    <string name="research_corpus_notice">Research edition · FreeDict 2025.11.23 · CC BY-SA 3.0. Source translations are awaiting editorial review.</string>
+    <string name="direct_russian_article">Direct RU → EN entry</string>
+    <string name="card_word_to_translation">Create a “Word → translation” card</string>
+    <string name="card_translation_to_word">Create a “Translation → word” card</string>
+    <string name="accent_search_match">Match ignoring stress marks</string>
+    <string name="direct_russian_part_of_speech">Direct RU → EN entry · %1$s</string>
+    <string name="research_corpus_version_notice">%1$s\nPackage %2$s</string>
+    <string name="research_definition_note">Source definition not linked to a specific translation</string>
+    <string name="source_usage_example">Word usage example</string>
+    <string-array name="progress_weekdays">
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+        <item>Sun</item>
+    </string-array>
+    <string-array name="learning_ranks">
+        <item>Preface Reader</item>
+        <item>Word Hunter</item>
+        <item>Apprentice of the Quill</item>
+        <item>Literary Detective</item>
+        <item>Master of the Contents</item>
+        <item>Draft Editor</item>
+        <item>Dictionary Keeper</item>
+        <item>Professor of Footnotes</item>
+        <item>Word Alchemist</item>
+        <item>Guardian of the Living Word</item>
+    </string-array>
+    <string-array name="multilingual_ranks">
+        <item>Traveler Through Pages</item>
+        <item>Alphabet Collector</item>
+        <item>Diacritic Collector</item>
+        <item>Alphabet Guide</item>
+        <item>Translator in the Margins</item>
+        <item>Language Cartographer</item>
+        <item>Conductor of Languages</item>
+        <item>Dictionary Diplomat</item>
+        <item>Rector of Language Departments</item>
+        <item>Curator of the Library of Babel</item>
+    </string-array>
+    <string-array name="saved_actions">
+        <item>@string/open_saved</item>
+        <item>Edit translation and note</item>
+        <item>Add to collection</item>
+        <item>Create EN → RU card</item>
+        <item>Create RU → EN card</item>
+        <item>@string/remove</item>
+    </string-array>
+    <string-array name="review_ratings">
+        <item>Don’t know</item>
+        <item>Difficult</item>
+        <item>Know</item>
+    </string-array>
+</resources>

@@ -125,7 +125,7 @@ public class MultilingualPilotTest {
     private static void verifyVisibleCatalog(ActivityScenario<MainActivity> scenario,String code,
                                               Map<String,String> queries) {
         var labels = Map.of("en","Английский","de","Немецкий","es","Испанский","fr","Французский","it","Итальянский");
-        onView(withId(R.id.study_language)).perform(click());
+        onView(withId(R.id.study_language)).perform(scrollTo(),click());
         onView(withText(labels.get(code))).perform(click());
         scenario.onActivity(activity -> queries.putIfAbsent(code,model(activity).query()));
         onView(withId(R.id.query)).perform(replaceText(""),closeSoftKeyboard());
@@ -174,6 +174,71 @@ public class MultilingualPilotTest {
         }
     }
 
+    @Test public void teacherCopiesAndAssignsAnotherLanguageWhileStudyIsPaused() throws Exception {
+        var target = editionContext();
+        assumeTrue("Demo edition required","app.lexiflow.stage2demo".equals(target.getPackageName()));
+        String prefix = "teacher-study-probe-"+UUID.randomUUID()+"-";
+        var isolated = new android.content.ContextWrapper(target) {
+            @Override public Context getApplicationContext() { return this; }
+            @Override public java.io.File getDatabasePath(String name) { return target.getDatabasePath(prefix+name); }
+            @Override public android.content.SharedPreferences getSharedPreferences(String name,int mode) {
+                return target.getSharedPreferences(prefix+name,mode);
+            }
+        };
+        var state = new androidx.lifecycle.SavedStateHandle();
+        var model = new FoundationViewModel(state);
+        var main = InstrumentationRegistry.getInstrumentation();
+        var ready = new java.util.concurrent.CountDownLatch(1);
+        androidx.lifecycle.Observer<List<CuratedCollections.Collection>> loaded = topics -> ready.countDown();
+        main.runOnMainSync(() -> {
+            model.connect(isolated);
+            model.curatedCollections.observeForever(loaded);
+            model.refresh(false);
+        });
+        try {
+            assertTrue("Editorial catalog unavailable",ready.await(120,java.util.concurrent.TimeUnit.SECONDS));
+            var completed = new java.util.concurrent.CountDownLatch(1);
+            var word = new QuizSession.Word(1,1,1,0,"book","en");
+            var question = new QuizSession.Question(word,false,"book","книга",List.of("книга","дом"),false);
+            var quiz = new QuizSession(2,List.of(question,question));
+            quiz.answer(0,new Random(3));
+            quiz.advance();
+            var session = UUID.randomUUID();
+            quiz.attachStudy(session);
+            var student = new GuestApi.Link("demo","Student");
+            main.runOnMainSync(() -> {
+                model.chooseDemoEdition(true,true);
+                model.open(Screen.TEACHER);
+                state.set("quiz",quiz);
+                assertFalse(model.selectLanguage("de"));
+                model.demoAssignments.observeForever(rows -> { if (!rows.isEmpty()) completed.countDown(); });
+                var topic = model.curatedCollections.getValue().stream().filter(row -> row.language().equals("de"))
+                        .findFirst().orElseThrow();
+                model.copyTeacherCollection(topic,"Teacher probe",
+                        () -> model.assignmentCollections("de",rows ->
+                                model.createAssignment(student,rows.get(0).id(),"de")));
+            });
+            assertTrue("Teacher assignment did not reach Demo cabinet",
+                    completed.await(30,java.util.concurrent.TimeUnit.SECONDS));
+            main.runOnMainSync(() -> {
+                assertSame(quiz,model.quiz());
+                assertEquals(session,quiz.studyId());
+                assertEquals(1,quiz.answered());
+                assertEquals(1,quiz.position());
+                assertEquals("en",model.studyLanguage());
+                var assignment = model.demoAssignments.getValue().get(0);
+                assertEquals("de",assignment.language());
+                assertEquals(7,assignment.words().size());
+                assertEquals(Screen.TEACHER,model.screen());
+            });
+        } finally {
+            main.runOnMainSync(() -> {
+                model.curatedCollections.removeObserver(loaded);
+                model.onCleared();
+            });
+        }
+    }
+
     @Test public void articleFilterChangesCarouselAndLibraryRemainsReachable() {
         var target = editionContext();
         try (var scenario = ActivityScenario.launch(MainActivity.class)) {
@@ -183,13 +248,24 @@ public class MultilingualPilotTest {
             }
             await(scenario,MultilingualPilotTest::pilotReady);
             onView(withId(R.id.query)).perform(replaceText(""),closeSoftKeyboard());
-            onView(withText(R.string.guides_app)).perform(scrollTo(),click());
-            onView(withText(R.string.guide_lexiflow)).check(matches(isDisplayed()));
+            onView(withId(R.id.home_filter_all)).check(matches(isChecked()));
+            onView(withId(R.id.home_filter_methods)).perform(scrollTo(),click());
+            onView(withId(R.id.home_filter_methods)).check(matches(isChecked()));
+            onView(withId(R.id.home_filter_all)).check(matches(isNotChecked()));
+            onView(withId(R.id.home_filter_app)).perform(scrollTo(),click());
+            onView(withId(R.id.home_filter_app)).check(matches(isChecked()));
+            onView(withId(R.id.home_filter_app)).perform(click());
+            onView(withId(R.id.home_filter_app)).check(matches(isChecked()));
+            onView(withText(R.string.guide_lexiflow)).check(matches(withEffectiveVisibility(Visibility.VISIBLE)));
             onView(withText(R.string.guide_spacing)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist());
-            onView(withText(R.string.home_guides_methods)).perform(scrollTo(),click());
-            onView(withText(R.string.guide_lexiflow)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist());
             onView(withText(R.string.home_all_articles)).perform(scrollTo(),click());
             assertTrue(onActivity(scenario,m -> m.screen() == Screen.GUIDES));
+            androidx.test.espresso.Espresso.pressBack();
+            onView(withId(R.id.home_filter_app)).check(matches(isChecked()));
+            scenario.recreate();
+            onView(withId(R.id.home_filter_app)).check(matches(isChecked()));
+            onView(withId(R.id.home_filter_all)).perform(scrollTo(),click());
+            onView(withId(R.id.home_filter_all)).check(matches(isChecked()));
         }
     }
 
@@ -329,7 +405,7 @@ public class MultilingualPilotTest {
             await(scenario, model -> model.availableStatisticsLanguages().size()==5 && pilotReady(model));
             scenario.onActivity(activity -> initialLanguage[0] = model(activity).studyLanguage());
             for (var sample : SAMPLES) {
-                onView(withId(R.id.study_language)).perform(click());
+                onView(withId(R.id.study_language)).perform(scrollTo(),click());
                 String name = switch (sample.language()) {
                     case "en" -> "Английский";
                     case "de" -> "Немецкий";
@@ -352,6 +428,10 @@ public class MultilingualPilotTest {
             onView(withTagValue(is((Object)last.senseId()))).perform(scrollTo(),click());
             await(scenario,model -> model.screen()==Screen.ENTRY
                     && model.dictionaryView.getValue().entry()!=null);
+            onView(withId(R.id.article_pos_tag)).check(matches(withText(R.string.short_noun)));
+            onView(org.hamcrest.Matchers.anyOf(withText(R.string.study_mark_known),withText(R.string.study_unmark_known)))
+                    .perform(scrollTo())
+                    .check(matches(org.hamcrest.Matchers.instanceOf(com.google.android.material.button.MaterialButton.class)));
             var dark = new java.util.concurrent.atomic.AtomicBoolean();
             scenario.onActivity(activity -> Appearance.DARK.select(activity));
             scenario.recreate();
@@ -374,6 +454,53 @@ public class MultilingualPilotTest {
             });
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> appearance.select(target));
+        }
+    }
+
+    @Test public void interfaceLocaleKeepsDictionaryScopeAndRendersAllRankVectors() {
+        var target = editionContext();
+        var savedLocale = InterfaceLanguage.read(target);
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            if ("app.lexiflow.stage2demo".equals(target.getPackageName())
+                    && !onActivity(scenario,FoundationViewModel::demoEditionChosen)) {
+                onView(withText(R.string.demo_choose_free)).perform(click());
+            }
+            await(scenario,MultilingualPilotTest::pilotReady);
+            var original = new String[1];
+            var direction = new boolean[1];
+            scenario.onActivity(activity -> {
+                original[0] = model(activity).studyLanguage();
+                direction[0] = model(activity).reverse();
+                InterfaceLanguage.RUSSIAN.save(activity);
+                model(activity).open(Screen.SETTINGS);
+            });
+            scenario.recreate();
+            onView(withText(R.string.interface_language)).perform(scrollTo(),click());
+            onView(withText("English")).perform(click());
+            scenario.onActivity(activity -> {
+                assertEquals("en",activity.getResources().getConfiguration().getLocales().get(0).getLanguage());
+                assertEquals("Interface language",activity.getString(R.string.interface_language));
+                assertEquals(original[0],model(activity).studyLanguage());
+                assertEquals(direction[0],model(activity).reverse());
+                for (int i = 0; i < 10; i++) {
+                    for (boolean multilingual : new boolean[]{false,true}) {
+                        int resource = EditorialArt.rank(multilingual,i);
+                        String pattern = multilingual ? "lf_multi_rank_%02d" : "lf_rank_%02d";
+                        assertEquals(String.format(java.util.Locale.ROOT,pattern,i+1),
+                                activity.getResources().getResourceEntryName(resource));
+                        assertTrue(activity.getDrawable(resource) instanceof android.graphics.drawable.VectorDrawable);
+                    }
+                }
+            });
+            onView(withText(R.string.interface_language)).perform(scrollTo(),click());
+            onView(withText("Русский")).perform(click());
+            scenario.onActivity(activity -> {
+                assertEquals("ru",activity.getResources().getConfiguration().getLocales().get(0).getLanguage());
+                assertEquals(original[0],model(activity).studyLanguage());
+                assertEquals(direction[0],model(activity).reverse());
+            });
+        } finally {
+            savedLocale.save(target);
         }
     }
 

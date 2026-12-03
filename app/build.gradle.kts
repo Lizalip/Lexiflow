@@ -13,10 +13,17 @@ require(!guestUsbTrust || (stage2Edition == "guest" && guestApiOrigin == "https:
 val languageFixture = providers.gradleProperty("lexiflow.languageFixture").orNull == "true"
 val metadataFixture = providers.gradleProperty("lexiflow.metadataFixture").orNull == "true"
 val editorialApproval = providers.gradleProperty("lexiflow.editorial.approval").orNull
+val editorialExtensionKeys = listOf("review", "approval", "candidateSha256", "approvalSha256")
+val editorialExtension = editorialExtensionKeys.filter {
+    providers.gradleProperty("lexiflow.editorial.extension.$it").isPresent
+}
 val multilingualPin = providers.gradleProperty("lexiflow.multilingualManifestSha256").orNull
 require(!metadataFixture || languageFixture) { "Metadata fixtures require isolated languagecheck" }
 require(editorialApproval == null || (multilingualPin != null && !languageFixture)) {
     "Editorial admission requires a pinned research dictionary and a separate approval file"
+}
+require(editorialExtension.isEmpty() || (editorialApproval != null && editorialExtension == editorialExtensionKeys)) {
+    "Combined editorial admission requires the core approval and all four extension inputs"
 }
 require(!languageFixture || (researchProfile && researchCheck && multilingualPin != null)) {
     "Language fixtures require an explicit isolated researchcheck build and manifest pin"
@@ -163,6 +170,12 @@ android {
                     rootProject.file(editorialApproval),assets.get().dir("dictionary-research").asFile,
                     "--candidate-sha256",editorialInput("candidateSha256"),
                     "--approval-sha256",editorialInput("approvalSha256"),"--manifest-sha256",multilingualPin)
+                if (editorialExtension.isNotEmpty()) {
+                    args("--extension-review",rootProject.file(editorialInput("extension.review")),
+                        "--extension-approval",rootProject.file(editorialInput("extension.approval")),
+                        "--extension-candidate-sha256",editorialInput("extension.candidateSha256"),
+                        "--extension-approval-sha256",editorialInput("extension.approvalSha256"))
+                }
             } else {
                 dependsOn(stageResearch)
                 commandLine(listOf(python,pipeline.resolve("research_multilingual.py"),"validate",

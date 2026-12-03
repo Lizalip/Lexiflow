@@ -70,7 +70,7 @@ def verify(pair, coverage=False, inventory=None):
     return audited
 
 
-def verify_catalog(pair):
+def verify_catalog(pair, *, verbose=True):
     manifest = accepted_manifest(pair)
     allowed = {lang: set(record['sense_ids'])
                for lang, record in manifest['multilingual_admission']['languages'].items()}
@@ -96,7 +96,8 @@ def verify_catalog(pair):
                 audited[sense] = (language, entry)
             if len({word.casefold() for word in spellings}) != len(spellings):
                 raise ValueError(f'Duplicate spelling in {language}/{title}')
-            print(f'{language.upper()} · {titles[title]} · {len(pairs)} · {", ".join(spellings)}')
+            if verbose:
+                print(f'{language.upper()} · {titles[title]} · {len(pairs)} · {", ".join(spellings)}')
     if not original_inventory().items() <= audited.items():
         raise ValueError('The visible catalog lost an original editorial word')
     return audited

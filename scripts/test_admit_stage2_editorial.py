@@ -38,23 +38,28 @@ class EditorialAdmissionTest(unittest.TestCase):
         self.selected = [dict(sense_id='S',field_id='definition'),dict(sense_id='S',field_id='example:1')]
         self.rights = 'authorized-by-owner-for-internal-demo'
 
-    def run_tool(self,mode='build',extension=False,scope=None):
-        write(self.review/'inventory.json',[{'entry_id':'E','sense_id':'S'}])
-        write(self.review/'review.json',self.rows)
+    def candidate(self, review, approval, rows, selected, extension=False, scope=None):
+        review.mkdir(exist_ok=True)
+        write(review/'inventory.json',[{'entry_id':row['entry_id'],'sense_id':row['sense_id']} for row in rows])
+        write(review/'review.json',rows)
         metadata = dict(version=TOOL['VERSION'],usage='review-only',apk_allowed=False,
-            baseline_sha256=self.pin,review_sha256=digest(self.review/'review.json'),
-            inventory_sha256=digest(self.review/'inventory.json'),original_credit='Synthetic test',
+            baseline_sha256=self.pin,review_sha256=digest(review/'review.json'),
+            inventory_sha256=digest(review/'inventory.json'),original_credit='Synthetic test',
             source_licenses={})
         if extension:
             metadata.update(version=TOOL['EXTENSION_VERSION'], scope=TOOL['EXTENSION_SCOPE'],
                             previous_candidate_sha256=TOOL['EXTENSION_PARENT'],
                             original_inventory_sha256=TOOL['CATALOG']['EDITORIAL_PIN'])
-        write(self.review/'manifest.json',metadata)
-        candidate = digest(self.review/'manifest.json')
-        write(self.approval,dict(owner='synthetic fixture only',usage=TOOL['USAGE'],decision='owner-approved',
-            candidate_sha256=candidate,baseline_sha256=self.pin,original_rights=self.rights,fields=self.selected,
+        write(review/'manifest.json',metadata)
+        candidate = digest(review/'manifest.json')
+        write(approval,dict(owner='synthetic fixture only',usage=TOOL['USAGE'],decision='owner-approved',
+            candidate_sha256=candidate,baseline_sha256=self.pin,original_rights=self.rights,fields=selected,
             candidate_scope=scope))
-        TOOL['run'](mode,self.base,self.review,self.approval,candidate,digest(self.approval),self.output,
+        return review, approval, candidate, digest(approval)
+
+    def run_tool(self,mode='build',extension=False,scope=None):
+        candidate = self.candidate(self.review,self.approval,self.rows,self.selected,extension,scope)
+        TOOL['run'](mode,self.base,*candidate,self.output,
                     baseline_pin=self.pin,required_refs={'S':('en','E')},required_count=1)
 
     def test_exact_approved_fields_round_trip_and_base_is_unchanged(self):
@@ -120,6 +125,80 @@ class EditorialAdmissionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'references no longer match'):
             self.run_tool(extension=True,scope=TOOL['EXTENSION_SCOPE'])
         self.assertFalse(self.output.exists())
+
+    def combined_fixture(self, *, overlap=False, scope=TOOL['EXTENSION_SCOPE'], fields=None):
+        with contextlib.closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("INSERT INTO entry VALUES ('E2','chair','n','chair','credit','en')")
+            db.execute("INSERT INTO sense VALUES ('S2','E2',1,'credit',NULL,NULL)")
+            db.execute("INSERT INTO translation(sense_id,wording,search_key,attribution_id,origin_attribution_id,language)"
+                       "VALUES ('S2','стул','стул','credit','credit','ru')")
+        manifest = read(self.base/'manifest.json')
+        manifest['database_sha256'] = digest(self.db)
+        write(self.base/'manifest.json',manifest)
+        self.pin = digest(self.base/'manifest.json')
+        core = self.candidate(self.review,self.approval,self.rows,self.selected)
+        row = dict(self.rows[0])
+        if not overlap:
+            row.update(entry_id='E2',sense_id='S2',spelling='chair',translations=['стул'])
+        if fields is not None:
+            row['fields'] = fields
+        selected = [dict(sense_id=row['sense_id'],field_id=item['id']) for item in row['fields']]
+        extension = self.candidate(self.base.parent/'extension',self.base.parent/'extension.json',
+                                   [row],selected,True,scope)
+        fixture = dict(baseline_pin=self.pin,required_count=2,required_refs={'S':('en','E')})
+        additional = dict(fixture,required_refs={row['sense_id']:('en',row['entry_id'])})
+        return core,extension,fixture,additional
+
+    def combined(self, setup, mode='build'):
+        core,extension,fixture,additional = setup
+        TOOL['run'](mode,self.base,*core,self.output,extension=extension,extension_fixture=additional,**fixture)
+
+    def test_combined_preserves_baseline_and_is_deterministic(self):
+        setup = self.combined_fixture(fields=self.rows[0]['fields'][:2])
+        baseline_hash = digest(self.db)
+        self.combined(setup)
+        self.combined(setup,'validate')
+        expected = [digest(self.output/name) for name in ('manifest.json','dictionary.sqlite')]
+        record = read(self.output/'manifest.json')['editorial_admission']
+        self.assertEqual(4,len(record['fields']))
+        self.assertEqual([setup[0][2],setup[1][2]], [scope['candidate_sha256'] for scope in record['scopes']])
+        with contextlib.closing(TOOL['connect'](self.output/'dictionary.sqlite')) as db:
+            self.assertEqual([('S','стол'),('S2','стул')],
+                             db.execute('SELECT sense_id,wording FROM translation ORDER BY sense_id').fetchall())
+        self.output = self.output.with_name('regenerated')
+        self.combined(setup)
+        self.assertEqual(expected,[digest(self.output/name) for name in ('manifest.json','dictionary.sqlite')])
+        self.assertEqual(baseline_hash,digest(self.db))
+
+    def test_combined_requires_second_approval_and_exact_candidate_pin(self):
+        core,extension,fixture,additional = self.combined_fixture()
+        for invalid,error in (( (extension[0],None,*extension[2:]),'requires the second'),
+                              ( (*extension[:2],'0'*64,extension[3]),'Unexpected SHA-256')):
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError,error):
+                self.combined((core,invalid,fixture,additional))
+        self.assertFalse(self.output.exists())
+
+    def test_combined_rejects_wrong_extension_scope(self):
+        with self.assertRaisesRegex(ValueError,'explicitly name its scope'):
+            self.combined(self.combined_fixture(scope='all-fields'))
+
+    def test_combined_rejects_overlapping_sense_scopes(self):
+        with self.assertRaisesRegex(ValueError,'sense scopes overlap'):
+            self.combined(self.combined_fixture(overlap=True,fields=self.rows[0]['fields'][:1]))
+
+    def test_combined_rejects_pending_field(self):
+        with self.assertRaisesRegex(ValueError,'pending'):
+            self.combined(self.combined_fixture())
+
+    def test_combined_rejects_duplicate_field(self):
+        example = self.rows[0]['fields'][1]
+        with self.assertRaisesRegex(ValueError,'Duplicate editorial field'):
+            self.combined(self.combined_fixture(fields=[example,example]))
+
+    def test_combined_rejects_duplicate_material_with_different_field_id(self):
+        example = self.rows[0]['fields'][1]
+        with self.assertRaisesRegex(ValueError,'Duplicate editorial material'):
+            self.combined(self.combined_fixture(fields=[example,dict(example,id='example:2')]))
 
     def test_native_tags_are_checked_against_owner_without_weakening_old_rules(self):
         from research_multilingual import DDL

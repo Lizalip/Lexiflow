@@ -49,6 +49,7 @@ research/data/interim/
 /artifacts/stage2-defence-final/
 /artifacts/stage2-owner-acceptance/
 /artifacts/stage2-release-freeze/
+/artifacts/stage2-enriched-final/
 local.properties
 .idea/
 *.iml

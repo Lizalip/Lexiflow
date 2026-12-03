@@ -1,7 +1,7 @@
 """Verify the checked-in collection IDs against the immutable P3D1 package."""
 import argparse
 from collections import Counter
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import re
@@ -11,11 +11,13 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 PIN = '44edcacb53eee7646ef86f84787157d6f5a34c69eb669c892e718e6a5bdcdfa4'
-EXPECTED = {'en': 9, 'de': 3, 'es': 3, 'fr': 2, 'it': 3}
+EXPECTED = {'en': 5, 'de': 3, 'es': 3, 'fr': 2, 'it': 3}
+EDITORIAL = {'en': 27, 'de': 18, 'es': 19, 'fr': 13, 'it': 19}
+EDITORIAL_PIN = '3d7ce0c1f7fd33f180724fc8c5d6f2fd90cda69e131a817d7cb2c7da6ecf35ee'
 TOPIC = re.compile(r'new Topic\((?:"([a-z]+)",)?R\.string\.(\w+),R\.drawable\.\w+,([^)]*)\)')
 
 
-def verify(pair, coverage=False, inventory=None):
+def accepted_manifest(pair):
     with (pair / 'manifest.json').open('rb') as stream:
         if file_digest(stream, 'sha256').hexdigest() != PIN:
             raise ValueError('Expected the pinned P3D1 manifest')
@@ -24,6 +26,52 @@ def verify(pair, coverage=False, inventory=None):
     with (pair / 'dictionary.sqlite').open('rb') as stream:
         if file_digest(stream, 'sha256').hexdigest() != manifest['database_sha256']:
             raise ValueError('SQLite differs from the accepted package')
+    return manifest
+
+
+def original_inventory():
+    path = ROOT / 'research/prototypes/sqlite_poc/editorial_inventory_p3d1.tsv'
+    source = path.read_text(encoding='utf-8')
+    if sha256(source.encode()).hexdigest() != EDITORIAL_PIN:
+        raise ValueError('The original editorial inventory differs from its pin')
+    rows = (line.split('\t') for line in source.splitlines()[1:])
+    audited = {sense: (language, entry) for sense, language, entry in rows}
+    if Counter(lang for lang, _ in audited.values()) != EDITORIAL:
+        raise ValueError('Unexpected original editorial counts')
+    return audited
+
+
+def checked_reference(db, allowed, language, entry, sense):
+    row = db.execute(
+        """SELECT e.spelling FROM entry e JOIN sense s ON s.entry_id=e.id
+           WHERE e.id=? AND s.id=? AND e.language=? AND EXISTS
+           (SELECT 1 FROM translation t WHERE t.sense_id=s.id AND t.language='ru'
+            AND length(trim(t.wording))>0 AND t.attribution_id IS NOT NULL)""",
+        (entry, sense, language)).fetchone()
+    if row is None or (language != 'en' and sense not in allowed[language]):
+        raise ValueError(f'Invalid or unapproved reference {language}/{entry}/{sense}')
+    return row[0]
+
+
+def verify(pair, coverage=False, inventory=None):
+    """Keep admission tied to the immutable original inventory independently of the visible catalog."""
+    manifest = accepted_manifest(pair)
+    allowed = {lang: set(record['sense_ids'])
+               for lang, record in manifest['multilingual_admission']['languages'].items()}
+    audited = original_inventory()
+    with sqlite3.connect((pair / 'dictionary.sqlite').resolve().as_uri() + '?mode=ro', uri=True) as db:
+        for sense, (language, entry) in audited.items():
+            checked_reference(db, allowed, language, entry, sense)
+        if coverage:
+            print_coverage(db, manifest, audited)
+        if inventory is not None:
+            inventory.write_text(json.dumps(list(inventory_rows(db, manifest, audited)), ensure_ascii=False,
+                                            indent=2) + '\n', encoding='utf-8')
+    return audited
+
+
+def verify_catalog(pair):
+    manifest = accepted_manifest(pair)
     allowed = {lang: set(record['sense_ids'])
                for lang, record in manifest['multilingual_admission']['languages'].items()}
     source = (ROOT / 'app/src/main/java/app/lexiflow/ui/CuratedCollections.java').read_text(encoding='utf-8')
@@ -39,27 +87,18 @@ def verify(pair, coverage=False, inventory=None):
             language = language or 'en'
             pairs = re.findall(r'"([a-f0-9-]{36})/([a-f0-9-]{36})"', references)
             if ((language, title) in seen or len(pairs) != len(set(pairs))
-                    or len(pairs) != references.count('"') // 2 or len(pairs) < (3 if language == 'en' else 5)):
+                    or len(pairs) != references.count('"') // 2 or not 7 <= len(pairs) <= 15):
                 raise ValueError(f'Invalid topic {language}/{title}')
             seen.add((language, title))
             spellings = []
             for entry, sense in pairs:
-                row = db.execute(
-                    """SELECT e.spelling FROM entry e JOIN sense s ON s.entry_id=e.id
-                       WHERE e.id=? AND s.id=? AND e.language=? AND EXISTS
-                       (SELECT 1 FROM translation t WHERE t.sense_id=s.id AND t.language='ru'
-                        AND length(trim(t.wording))>0 AND t.attribution_id IS NOT NULL)""",
-                    (entry, sense, language)).fetchone()
-                if row is None or (language != 'en' and sense not in allowed[language]):
-                    raise ValueError(f'Invalid or unapproved reference {language}/{entry}/{sense}')
-                spellings.append(row[0])
+                spellings.append(checked_reference(db, allowed, language, entry, sense))
                 audited[sense] = (language, entry)
+            if len({word.casefold() for word in spellings}) != len(spellings):
+                raise ValueError(f'Duplicate spelling in {language}/{title}')
             print(f'{language.upper()} · {titles[title]} · {len(pairs)} · {", ".join(spellings)}')
-        if coverage:
-            print_coverage(db, manifest, audited)
-        if inventory is not None:
-            inventory.write_text(json.dumps(list(inventory_rows(db, manifest, audited)), ensure_ascii=False,
-                                            indent=2) + '\n', encoding='utf-8')
+    if not original_inventory().items() <= audited.items():
+        raise ValueError('The visible catalog lost an original editorial word')
     return audited
 
 
@@ -137,4 +176,5 @@ if __name__ == '__main__':
     parser.add_argument('--coverage', action='store_true', help='include per-language article coverage')
     parser.add_argument('--inventory', type=Path, help='write the exact reference inventory as JSON')
     args = parser.parse_args()
+    verify_catalog(args.pair)
     verify(args.pair, args.coverage, args.inventory)

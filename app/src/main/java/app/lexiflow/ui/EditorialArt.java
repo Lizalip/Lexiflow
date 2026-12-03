@@ -41,8 +41,10 @@ final class EditorialArt {
     static int collection(int title) {
         if (title == R.string.collection_conversation) return R.drawable.lf_motif_open_book;
         if (title == R.string.collection_travel) return R.drawable.lf_motif_balloon;
+        if (title == R.string.collection_travel_city) return R.drawable.lf_motif_journey;
         if (title == R.string.collection_education) return R.drawable.lf_motif_lantern;
         if (title == R.string.collection_work) return R.drawable.lf_motif_reading_room;
+        if (title == R.string.collection_work_tech) return R.drawable.lf_motif_telescope;
         if (title == R.string.collection_technology) return R.drawable.lf_motif_telescope;
         if (title == R.string.collection_food) return R.drawable.lf_motif_reading_room;
         if (title == R.string.collection_verbs) return R.drawable.lf_motif_study_book;

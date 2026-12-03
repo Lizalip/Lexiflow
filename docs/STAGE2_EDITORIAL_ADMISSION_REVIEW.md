@@ -8,6 +8,18 @@ SHA-256 manifest кандидата: `e8340626350dec6115e83ffffe6338d0b946905ffe
 
 Формулировка для владельца: «Утверждаю для внутреннего показа поля с рекомендацией `recommend-internal-demo` из manifest `e8340626350dec6115e83ffffe6338d0b946905ffe24b6798991640824730a5f`, подтверждаю права проекта на оригинальные материалы для этого использования». Если допуск частичный, укажите ID значений и полей.
 
+## Уточнения для следующей редакторской версии
+
+Рекомендация v3 по-прежнему включает ровно 324 поля. Приведённые ниже формулировки подготовлены отдельно для сверки. Все три относятся к полям `grammar` и остаются за пределами v3-допуска.
+
+| Точное значение | Уточнённая заметка |
+|---|---|
+| DE `über` · `85fad39a-181b-5e65-ad75-028d12865942` | Управление в значении положения «над»: дательный падеж, например `über dem Tisch`. Это заметка к пространственному значению с переводом «над». [Leibniz-Institut für Deutsche Sprache](https://grammis.ids-mannheim.de/praepositionen/299685) |
+| FR `standard` · `f1f658b6-3efd-5401-801a-85961860c3eb` | Прилагательное одинаково в мужском и женском роде: `un format standard`, `une version standard`. Во множественном числе встречаются `standard` и `standards`. [Académie française](https://www.dictionnaire-academie.fr/article/A9S2772) · [OQLF](https://vitrinelinguistique.oqlf.gouv.qc.ca/ressources-linguistiques/chroniques/des-standards-hors-norme) |
+| FR `tout` · `40da4c43-f3be-50b7-b797-c0b79f8b69b7` | Перед прилагательным наречие обычно сохраняет форму `tout`. Перед прилагательным женского рода, начинающимся с согласной или `h aspiré`, употребляется `toute` или `toutes` по числу. [OQLF](https://vitrinelinguistique.oqlf.gouv.qc.ca/22907/la-grammaire/ladverbe/tout-employe-comme-adverbe) |
+
+Повторная сверка подтвердила 51 точную привязку IPA к исходному написанию, статье, значению и хэшу текста лицензии: DE 19 записей на 18 значений, ES 1 на 1, FR 13 на 13, IT 18 на 16. Региональность и применимость вариантов по-прежнему требуют лингвистической сверки. Дополнительные IPA не добавлены. Исходный инвентарь закреплён в `research/prototypes/sqlite_poc/editorial_inventory_p3d1.tsv` отдельно от пользовательского каталога.
+
 ## DE
 
 ### begleiten · v

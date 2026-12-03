@@ -18,10 +18,15 @@ final class LearningGuides {
             new Guide(R.string.guide_french,R.string.guide_french_body,Category.LANGUAGES,"fr"),
             new Guide(R.string.guide_italian,R.string.guide_italian_body,Category.LANGUAGES,"it"),
             new Guide(R.string.guide_languages,R.string.guide_languages_body,Category.LANGUAGES),
-            new Guide(R.string.guide_spacing,R.string.guide_spacing_body,Category.APP),
-            new Guide(R.string.guide_recall,R.string.guide_recall_body,Category.APP),
+            new Guide(R.string.guide_spacing,R.string.guide_spacing_body,Category.LANGUAGES),
+            new Guide(R.string.guide_recall,R.string.guide_recall_body,Category.LANGUAGES),
             new Guide(R.string.guide_personal,R.string.guide_personal_body,Category.APP),
             new Guide(R.string.guide_lexiflow,R.string.guide_lexiflow_body,Category.APP));
+
+    static List<Guide> visible(String language, Category category) {
+        return ALL.stream().filter(guide -> guide.available(language)
+                && (category == null || guide.category() == category)).collect(java.util.stream.Collectors.toList());
+    }
 
     private LearningGuides() {}
 }

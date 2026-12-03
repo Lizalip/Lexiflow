@@ -1,4 +1,6 @@
 <resources>
+    <string name="collection_travel_city">Путешествия и город</string>
+    <string name="collection_work_tech">Работа и технологии</string>
     <string name="curated_collections">Готовые подборки</string>
     <string name="curated_copy">Создать личную копию</string>
     <string name="curated_unavailable">Подборка недоступна с текущим словарём.</string>

@@ -510,6 +510,10 @@ public final class FoundationViewModel extends ViewModel {
     AppEdition edition() { return edition; }
     GuestAccount guestAccount() { return guestAccount; }
 
+    boolean canOpenTeacher() {
+        return demoTeacher() || (guestAccount != null && guestAccount.teacher());
+    }
+
     boolean demoEditionChosen() { return preferences.getBoolean("demoEditionChosen",false); }
 
     boolean demoTeacher() {
@@ -923,6 +927,13 @@ public final class FoundationViewModel extends ViewModel {
     void selectGuide(int guide) { state.set("guide",guide); }
 
     boolean editorialDecks() { return Boolean.TRUE.equals(state.get("editorialDecks")); }
+
+    int homeGuideFilter() {
+        Integer selection = state.get("homeGuideFilter");
+        return selection == null ? 0 : selection;
+    }
+
+    void setHomeGuideFilter(int selection) { state.set("homeGuideFilter",selection); }
     void showEditorialDecks(boolean show) { state.set("editorialDecks",show); }
 
     boolean guideBookmarked(String key) { return preferences.getBoolean("guide." + key,false); }
@@ -1056,13 +1067,18 @@ public final class FoundationViewModel extends ViewModel {
         return result;
     }
 
-    void assignmentCollections(String language,Consumer<List<PersonalDatabase.Collection>> callback) {
-        if (screen() != Screen.TEACHER || !availableStatisticsLanguages().contains(language)) return;
+    record AssignmentCollection(long id,String title,int wordCount) {}
+
+    void assignmentCollections(String language,Consumer<List<AssignmentCollection>> callback) {
+        if (screen() != Screen.TEACHER || !canOpenTeacher() || !availableStatisticsLanguages().contains(language)) return;
         worker.execute(() -> {
             try {
-                var collections = personal.library().collections(language);
+                var library = personal.library();
+                var collections = library.collections(language).stream()
+                        .map(row -> new AssignmentCollection(row.id,row.name,library.collectionSize(row.id)))
+                        .filter(row -> row.wordCount() > 0).collect(java.util.stream.Collectors.toList());
                 main.post(() -> {
-                    if (!disposed && screen() == Screen.TEACHER) callback.accept(collections);
+                    if (!disposed && screen() == Screen.TEACHER && canOpenTeacher()) callback.accept(collections);
                 });
             } catch (RuntimeException failure) {
                 notifyResult(R.string.personal_error);
@@ -1342,6 +1358,7 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     private void show(Screen next) {
+        if (next == Screen.TEACHER && !canOpenTeacher()) next = Screen.PROFILE;
         if (screen() == Screen.STUDY_PREP && next != Screen.STUDY_PREP) discardPreparation();
         state.set("screen", next.name());
         if ((next == Screen.SEARCH || next == Screen.PROGRESS) && worker != null) refreshHomeCollections();

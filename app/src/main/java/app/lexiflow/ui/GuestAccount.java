@@ -34,6 +34,7 @@ final class GuestAccount implements AutoCloseable {
     }
     final MutableLiveData<State> state = new MutableLiveData<>(State.empty(0));
     final MutableLiveData<String> invitation = new MutableLiveData<>();
+    private final Runnable entitlementExpired = () -> state.setValue(state.getValue());
 
     GuestAccount(Context context,Handler main,Predicate<GuestApi.Assignment> validatesAssignment) {
         this.main = main;
@@ -230,12 +231,19 @@ final class GuestAccount implements AutoCloseable {
                     if (!owner.equals(previousOwner)) sharing.edit().putString(SHARED_PROFILE,owner).apply();
                 }
                 state.setValue(completed);
+                main.removeCallbacks(entitlementExpired);
+                var account = completed.account();
+                if (account != null && account.premiumNow()) {
+                    long delay = Math.max(1, account.validUntil().toEpochMilli() - System.currentTimeMillis() + 1);
+                    main.postDelayed(entitlementExpired,delay);
+                }
             });
         });
     }
 
     @Override public void close() {
         closed = true;
+        main.removeCallbacks(entitlementExpired);
         network.shutdown();
     }
 }

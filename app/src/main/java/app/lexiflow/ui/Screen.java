@@ -48,7 +48,7 @@ enum Screen {
             case CURATED -> COLLECTIONS;
             case COLLECTIONS -> VOCABULARY;
             case STUDY, STUDY_PREP, FLASHCARDS -> REVIEW;
-            case VOCABULARY, PROGRESS, SETTINGS, TEACHER, ASSIGNMENTS, ABOUT -> PROFILE;
+            case VOCABULARY, PROGRESS, SETTINGS, ASSIGNMENTS, ABOUT -> PROFILE;
             default -> this;
         };
     }

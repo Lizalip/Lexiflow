@@ -4,6 +4,9 @@
         app:contentDescription="@string/search" />
     <item android:id="@+id/review" android:icon="@drawable/ic_review" android:title="@string/review"
         app:contentDescription="@string/review" />
+    <item android:id="@+id/teacher" android:icon="@drawable/ic_teacher_cabinet"
+        android:title="@string/teacher_cabinet" android:visible="false"
+        app:contentDescription="@string/teacher_cabinet" />
     <item android:id="@+id/profile" android:icon="@drawable/ic_profile" android:title="@string/profile"
         app:contentDescription="@string/profile" />
 </menu>

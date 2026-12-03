@@ -11,6 +11,7 @@ final class FlashcardDeck {
 
     FlashcardDeck(List<Card> cards) { this.cards = new ArrayDeque<>(cards); }
     Card current() { return cards.peekFirst(); }
+    int remaining() { return cards.size(); }
     boolean revealed() { return revealed; }
     void flip() { if (current() != null) revealed = !revealed; }
     void advance(boolean again) {

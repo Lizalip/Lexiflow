@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "manifest_sha256": "44edcacb53eee7646ef86f84787157d6f5a34c69eb669c892e718e6a5bdcdfa4",
+  "cues": [
+    {
+      "entry_id": "0d2e3814-7ebb-59f0-ae40-56e96ef3e11c",
+      "sense_id": "d969e1f8-5ec3-5ffd-a41a-574ee9c9bfaf",
+      "reviewed": false,
+      "written": true,
+      "cue": "Хлеб как продукт питания, который нарезают ломтиками.",
+      "accepted_spellings": ["bread"],
+      "context": {
+        "sentence": "Slice the bread.",
+        "start_code_point": 10,
+        "end_code_point": 15,
+        "license": "CC BY 2.0 FR",
+        "author": "CK",
+        "tatoeba_id": 13625673,
+        "reviewed_distractors": ["milk", "tea", "rice"]
+      },
+      "candidate_evidence": {
+        "original": "9d805328cf610afb36725b8a378d9425241cf30cb41583236a44d82cc89a663f",
+        "translation": "4246c30417b47c731a9e781fb6f6bfa22f5cef5f8b456b4dc1c87cdfe3f136e7",
+        "translation_author": "Wezel",
+        "translation_tatoeba_id": 13852749,
+        "terms_url": "https://creativecommons.org/licenses/by/2.0/fr/",
+        "status": "separate-r05-review-required"
+      }
+    }
+  ]
+}

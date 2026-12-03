@@ -33,7 +33,7 @@ import static org.junit.Assume.assumeTrue;
 
 @RunWith(AndroidJUnit4.class)
 public class MultilingualPilotTest {
-    @Test public void englishCollections() { verifyCollections("en",9); }
+    @Test public void englishCollections() { verifyCollections("en",5); }
     @Test public void germanCollections() { verifyCollections("de",3); }
     @Test public void spanishCollections() { verifyCollections("es",3); }
     @Test public void frenchCollections() { verifyCollections("fr",2); }
@@ -46,13 +46,15 @@ public class MultilingualPilotTest {
         try {
             assertPilot(dictionary);
             var topics = CuratedCollections.load(dictionary);
-            assertEquals(20,topics.size());
+            assertEquals(16,topics.size());
             long start = SystemClock.elapsedRealtime();
                 var scoped = topics.stream().filter(topic -> language.equals(topic.language()))
                         .collect(java.util.stream.Collectors.toList());
                 assertEquals(count,scoped.size());
                 for (var topic : scoped) {
-                    assertTrue(topic.words().size() >= ("en".equals(language) ? 3 : 5));
+                    assertTrue(topic.words().size() >= 7 && topic.words().size() <= 15);
+                    assertEquals(topic.words().size(),topic.words().stream()
+                            .map(word -> word.entry().spelling()).distinct().count());
                     var exercises = new java.util.ArrayList<PersonalDatabase.Exercise>();
                     for (var word : topic.words()) {
                         assertEquals(language,word.entry().language());
@@ -73,6 +75,121 @@ public class MultilingualPilotTest {
         } finally {
             db.close();
             dictionary.close();
+        }
+    }
+
+    @Test public void editorialTabsShowEveryTopicAfterLanguageSwitchAndRestart() {
+        var target = editionContext();
+        var initial = new String[1];
+        var selection = new boolean[1];
+        var queries = new java.util.LinkedHashMap<String,String>();
+        try {
+            try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+                if ("app.lexiflow.stage2demo".equals(target.getPackageName())
+                        && !onActivity(scenario,FoundationViewModel::demoEditionChosen)) {
+                    onView(withText(R.string.demo_choose_free)).perform(click());
+                }
+                await(scenario,m -> pilotReady(m) && m.curatedCollections.getValue() != null);
+                scenario.onActivity(activity -> {
+                    initial[0] = model(activity).studyLanguage();
+                    selection[0] = model(activity).editorialDecks();
+                });
+                for (String code : List.of("en","de","es","fr","it","en")) {
+                    verifyVisibleCatalog(scenario,code,queries);
+                    androidx.test.espresso.Espresso.pressBack();
+                }
+            }
+            try (var restarted = ActivityScenario.launch(MainActivity.class)) {
+                await(restarted,m -> pilotReady(m) && m.curatedCollections.getValue() != null);
+                assertTrue(onActivity(restarted,m -> "en".equals(m.studyLanguage())));
+                verifyVisibleCatalog(restarted,"en",queries);
+            }
+        } finally {
+            if (initial[0] != null) {
+                try (var restored = ActivityScenario.launch(MainActivity.class)) {
+                    await(restored,MultilingualPilotTest::pilotReady);
+                    restored.onActivity(activity -> {
+                        var model = model(activity);
+                        queries.forEach((code,draft) -> {
+                            model.selectLanguage(code);
+                            model.setQuery(draft);
+                        });
+                        model.selectLanguage(initial[0]);
+                        model.showEditorialDecks(selection[0]);
+                    });
+                }
+            }
+        }
+    }
+
+    private static void verifyVisibleCatalog(ActivityScenario<MainActivity> scenario,String code,
+                                              Map<String,String> queries) {
+        var labels = Map.of("en","Английский","de","Немецкий","es","Испанский","fr","Французский","it","Итальянский");
+        onView(withId(R.id.study_language)).perform(click());
+        onView(withText(labels.get(code))).perform(click());
+        scenario.onActivity(activity -> queries.putIfAbsent(code,model(activity).query()));
+        onView(withId(R.id.query)).perform(replaceText(""),closeSoftKeyboard());
+        onView(withId(R.id.home_collections)).perform(scrollTo(),click());
+        await(scenario,m -> m.personalView.getValue() != null && m.personalView.getValue().screen() == Screen.COLLECTIONS);
+        onView(withText(R.string.editorial_editor_decks)).perform(scrollTo(),click());
+        scenario.onActivity(activity -> {
+            var rows = (android.widget.LinearLayout)activity.findViewById(R.id.results);
+            int cards = 0;
+            for (int i = 0; i < rows.getChildCount(); i++) {
+                if (rows.getChildAt(i) instanceof com.google.android.material.card.MaterialCardView) cards++;
+            }
+            assertEquals(Map.of("en",5,"de",3,"es",3,"fr",2,"it",3).get(code).intValue(),cards);
+        });
+    }
+
+    @Test public void demoTeacherNavigationTracksRoleAndLeavesRestrictedScreen() {
+        var target = editionContext();
+        assumeTrue("Demo edition required","app.lexiflow.stage2demo".equals(target.getPackageName()));
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            if (!onActivity(scenario,FoundationViewModel::demoEditionChosen)) {
+                onView(withText(R.string.demo_choose_free)).perform(click());
+            }
+            await(scenario,MultilingualPilotTest::pilotReady);
+            boolean teacher = onActivity(scenario,FoundationViewModel::demoTeacher);
+            boolean premium = onActivity(scenario,m -> m.studySettings().premium());
+            try {
+                scenario.onActivity(activity -> model(activity).chooseDemoEdition(true,true));
+                scenario.recreate();
+                onView(withId(R.id.teacher)).perform(click());
+                assertTrue(onActivity(scenario,m -> m.screen() == Screen.TEACHER));
+                onView(withId(R.id.navigation)).check(matches(isDisplayed()));
+                scenario.onActivity(activity -> model(activity).chooseDemoEdition(true,false));
+                scenario.recreate();
+                assertTrue(onActivity(scenario,m -> m.screen() == Screen.PROFILE));
+                scenario.onActivity(activity -> {
+                    var menu = ((com.google.android.material.bottomnavigation.BottomNavigationView)
+                            activity.findViewById(R.id.navigation)).getMenu();
+                    assertFalse(menu.findItem(R.id.teacher).isVisible());
+                    model(activity).open(Screen.TEACHER);
+                    assertEquals(Screen.PROFILE,model(activity).screen());
+                });
+            } finally {
+                scenario.onActivity(activity -> model(activity).chooseDemoEdition(premium,teacher));
+            }
+        }
+    }
+
+    @Test public void articleFilterChangesCarouselAndLibraryRemainsReachable() {
+        var target = editionContext();
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            if ("app.lexiflow.stage2demo".equals(target.getPackageName())
+                    && !onActivity(scenario,FoundationViewModel::demoEditionChosen)) {
+                onView(withText(R.string.demo_choose_free)).perform(click());
+            }
+            await(scenario,MultilingualPilotTest::pilotReady);
+            onView(withId(R.id.query)).perform(replaceText(""),closeSoftKeyboard());
+            onView(withText(R.string.guides_app)).perform(scrollTo(),click());
+            onView(withText(R.string.guide_lexiflow)).check(matches(isDisplayed()));
+            onView(withText(R.string.guide_spacing)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist());
+            onView(withText(R.string.home_guides_methods)).perform(scrollTo(),click());
+            onView(withText(R.string.guide_lexiflow)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist());
+            onView(withText(R.string.home_all_articles)).perform(scrollTo(),click());
+            assertTrue(onActivity(scenario,m -> m.screen() == Screen.GUIDES));
         }
     }
 

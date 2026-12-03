@@ -5,7 +5,10 @@ param(
     [ValidateSet('dictionary','collections','regression','ui')][string[]]$Check = @(
         'dictionary','collections','regression'
     ),
-    [string]$Sdk = $env:ANDROID_HOME
+    [string]$Sdk = $env:ANDROID_HOME,
+    [ValidateSet('Demo','Guest','Guest-USB')][string]$PolishVariant,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$CandidateSha256,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$TestSha256
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,8 +26,18 @@ $pins = @{
     guest = @('a4288231e06a3864bad1dea15943da47b1ca7fe0cddfea80552ea9b0bcfce9d6',
         '2c68fbc3ab3650abd5197dc4b766aed4f7e7fc1eb633201132244d267dd820fa')
 }
-if ((Get-FileHash -LiteralPath $apk).Hash -ne $pins[$Edition][0] -or
-        (Get-FileHash -LiteralPath $test).Hash -ne $pins[$Edition][1]) {
+$expected = $pins[$Edition]
+if ($PolishVariant) {
+    if (!$CandidateSha256 -or !$TestSha256 -or ($Edition -eq 'demo') -ne ($PolishVariant -eq 'Demo')) {
+        throw 'Pass both published SHA-256 values and the matching Demo or Guest edition.'
+    }
+    $polish = Join-Path $root 'artifacts/stage2-uiux-polish'
+    $apk = Join-Path $polish "LexiFlow-Stage2-UIUX-$PolishVariant.apk"
+    $test = Join-Path $polish "LexiFlow-Stage2-UIUX-$PolishVariant-androidTest.apk"
+    $expected = @($CandidateSha256,$TestSha256)
+}
+if ((Get-FileHash -LiteralPath $apk).Hash -ne $expected[0] -or
+        (Get-FileHash -LiteralPath $test).Hash -ne $expected[1]) {
     throw "Candidate or test APK fingerprint mismatch for $Edition"
 }
 "Pinned APKs verified for $app"

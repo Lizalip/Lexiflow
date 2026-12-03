@@ -157,12 +157,21 @@ public abstract class PersonalDatabase extends RoomDatabase {
         public abstract List<Saved> filteredSavedPage(boolean notesOnly,String pattern,boolean alphabetical,int limit,int offset);
         private static final String SCOPED_FILTER = SAVED_FILTER
                 + " AND EXISTS (SELECT 1 FROM saved_scope sc WHERE sc.savedId=saved.id AND sc.targetLang=:language)";
-        @Query("SELECT count(*)" + SCOPED_FILTER)
-        public abstract int scopedSavedCount(String language,boolean notesOnly,String pattern);
-        @Query("SELECT *" + SCOPED_FILTER + " ORDER BY CASE WHEN :alphabetical THEN spelling END COLLATE NOCASE,"
+        private static final String MASTERY_FILTER = " AND (:masteryFilter=0 OR (:masteryFilter=2)=EXISTS "
+                + "(SELECT 1 FROM mastery m WHERE m.savedId=saved.id AND (m.auto=1 OR m.manual=1)))";
+        @Query("SELECT count(*)" + SCOPED_FILTER + MASTERY_FILTER)
+        public abstract int scopedSavedCount(String language,boolean notesOnly,String pattern,int masteryFilter);
+        public int scopedSavedCount(String language,boolean notesOnly,String pattern) {
+            return scopedSavedCount(language,notesOnly,pattern,0);
+        }
+        @Query("SELECT *" + SCOPED_FILTER + MASTERY_FILTER + " ORDER BY CASE WHEN :alphabetical THEN spelling END COLLATE NOCASE,"
                 + " id DESC LIMIT :limit OFFSET :offset")
-        public abstract List<Saved> scopedSavedPage(String language,boolean notesOnly,String pattern,
-                                                    boolean alphabetical,int limit,int offset);
+        public abstract List<Saved> scopedSavedPage(String language,boolean notesOnly,String pattern,int masteryFilter,
+                                                   boolean alphabetical,int limit,int offset);
+        public List<Saved> scopedSavedPage(String language,boolean notesOnly,String pattern,
+                                     boolean alphabetical,int limit,int offset) {
+            return scopedSavedPage(language,notesOnly,pattern,0,alphabetical,limit,offset);
+        }
         @Query("SELECT saved.* FROM members JOIN saved ON saved.id=members.savedId "
                 + "WHERE members.collectionId=:collection ORDER BY members.savedId DESC LIMIT :limit OFFSET :offset")
         public abstract List<Saved> collectionPage(long collection,int limit,int offset);
@@ -226,6 +235,8 @@ public abstract class PersonalDatabase extends RoomDatabase {
 
         @Query("SELECT id FROM saved WHERE entryId=:entry AND senseId=:sense")
         public abstract long savedId(String entry,String sense);
+        @Query("SELECT note FROM saved WHERE entryId=:entry AND senseId=:sense")
+        public abstract String savedNote(String entry,String sense);
 
         @Query("SELECT EXISTS(SELECT 1 FROM cards WHERE savedId=:saved)")
         public abstract boolean hasStudyCard(long saved);

@@ -14,23 +14,36 @@
         <item name="colorSecondaryContainer">@color/blue_pearl</item>
         <item name="colorOnSecondaryContainer">@color/ink</item>
         <item name="android:windowBackground">@color/paper</item>
-        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:fontFamily">@font/arsenal</item>
+        <item name="fontFamily">@font/arsenal</item>
     </style>
     <style name="PageHeading" parent="TextAppearance.Material3.HeadlineMedium">
-        <item name="android:fontFamily">serif</item>
+        <item name="android:fontFamily">@font/literata</item>
         <item name="android:textColor">@color/ink</item>
     </style>
     <style name="PanelHeading" parent="TextAppearance.Material3.TitleMedium">
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">@font/literata</item>
         <item name="android:textColor">@color/ink</item>
     </style>
     <style name="DictionaryGreeting" parent="TextAppearance.Material3.HeadlineSmall">
-        <item name="android:fontFamily">serif</item>
+        <item name="android:fontFamily">@font/literata</item>
+        <item name="android:textSize">27sp</item>
         <item name="android:textColor">@color/on_burgundy</item>
     </style>
     <style name="DictionaryWordmark" parent="TextAppearance.Material3.LabelLarge">
-        <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:letterSpacing">0.06</item>
-        <item name="android:textColor">@color/hero_muted</item>
+        <item name="android:fontFamily">@font/literata</item>
+        <item name="android:textSize">21sp</item>
+        <item name="android:textColor">@color/on_burgundy</item>
+    </style>
+    <style name="EditorialWord" parent="PageHeading">
+        <item name="android:textSize">42sp</item>
+    </style>
+    <style name="EditorialTranslation" parent="PageHeading">
+        <item name="android:textSize">27sp</item>
+    </style>
+    <style name="EditorialMetric" parent="PageHeading">
+        <item name="android:fontFamily">@font/arsenal</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">30sp</item>
     </style>
 </resources>

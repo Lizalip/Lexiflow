@@ -214,7 +214,7 @@ public class NavigationTest {
                 synthetic[0] = view != null && view.synthetic();
             });
             org.junit.Assume.assumeTrue("synthetic debug dictionary required",synthetic[0]);
-            onView(withId(R.id.direction)).perform(click()).check(matches(withText(R.string.reverse_search)));
+            onView(withId(R.id.direction)).perform(click()).check(matches(withText("Русский → Английский")));
             String draft = "ДЕМО-ОБЪЕКТ";
             onView(withId(R.id.query)).perform(click(),replaceText(draft),closeSoftKeyboard());
             awaitDictionary(scenario);

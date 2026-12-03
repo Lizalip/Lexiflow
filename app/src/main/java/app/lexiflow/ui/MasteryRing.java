@@ -19,17 +19,15 @@ final class MasteryRing extends View {
     MasteryRing(Context context,MasteryState state) {
         super(context);
         display = MasteryDisplay.from(state);
-        accent = context.getColor(switch (display.band()) {
-            case RED -> R.color.quiz_wrong;
-            case YELLOW -> R.color.mastery_yellow;
-            case GREEN -> R.color.quiz_correct;
-        });
+        int percent = Math.round(display.score()*100f/MasteryState.THRESHOLD);
+        accent = context.getColor(percent == 100 ? R.color.quiz_correct : percent >= 75 ? R.color.mastery_olive
+                : percent >= 45 ? R.color.mastery_yellow : R.color.quiz_wrong);
         track = context.getColor(R.color.editorial_divider);
         stroke = getResources().getDimension(R.dimen.mastery_stroke);
         paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-        setContentDescription(context.getString(R.string.mastery_accessibility,
-                Math.round(display.score()*100f/MasteryState.THRESHOLD)));
+        setContentDescription(context.getString(R.string.mastery_accessibility,percent));
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -41,12 +39,13 @@ final class MasteryRing extends View {
         paint.setColor(track);
         canvas.drawCircle(x,y,radius,paint);
         paint.setColor(accent);
-        if (display.score() == 0) {
-            paint.setStrokeWidth(stroke/3);
-            canvas.drawCircle(x,y,radius+stroke/2,paint);
-        } else {
+        if (display.score() > 0) {
             canvas.drawArc(x-radius,y-radius,x+radius,y+radius,-90,
                     360f*display.score()/MasteryState.THRESHOLD,false,paint);
+        }
+        if (display.score() == MasteryState.THRESHOLD) {
+            canvas.drawLine(x-radius*.48f,y,x-radius*.12f,y+radius*.34f,paint);
+            canvas.drawLine(x-radius*.12f,y+radius*.34f,x+radius*.5f,y-radius*.36f,paint);
         }
     }
 }

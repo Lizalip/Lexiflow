@@ -10,6 +10,17 @@ final class LearningRanks {
     record Rank(int index,int remaining) {}
     record Summary(Rank general,Rank multilingual) {}
 
+    static int threshold(boolean multilingual,int index) {
+        return (multilingual ? MULTILINGUAL : GENERAL)[index];
+    }
+
+    static int percent(Rank rank,boolean multilingual) {
+        if (rank.remaining() == 0) return 100;
+        int next = threshold(multilingual,rank.index()+1);
+        int previous = rank.index() < 0 ? 0 : threshold(multilingual,rank.index());
+        return 100 * (next - previous - rank.remaining()) / (next - previous);
+    }
+
     private LearningRanks() {}
 
     static Summary summarize(int known,Collection<Integer> knownPerLanguage) {

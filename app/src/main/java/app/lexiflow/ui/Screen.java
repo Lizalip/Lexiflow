@@ -8,6 +8,8 @@ enum Screen {
     REVIEW(R.string.review, R.string.no_review, R.string.no_review_body, R.string.open_progress),
     PROFILE(R.string.profile, 0, 0, 0),
     TEACHER(R.string.teacher_cabinet, 0, 0, 0),
+    ASSIGNMENTS(R.string.editorial_assignments, 0, 0, 0),
+    ABOUT(R.string.editorial_about, 0, 0, 0),
     STUDY_PREP(R.string.study_preparation, R.string.study_loading, R.string.study_loading_body, 0),
     STUDY(R.string.study_session, R.string.study_loading, R.string.study_loading_body, 0),
     ENTRY(R.string.entry, R.string.no_entry, R.string.no_entry_body, 0),
@@ -45,7 +47,7 @@ enum Screen {
             case CURATED -> COLLECTIONS;
             case COLLECTIONS -> VOCABULARY;
             case STUDY, STUDY_PREP -> REVIEW;
-            case VOCABULARY, PROGRESS, SETTINGS, TEACHER -> PROFILE;
+            case VOCABULARY, PROGRESS, SETTINGS, TEACHER, ASSIGNMENTS, ABOUT -> PROFILE;
             default -> this;
         };
     }

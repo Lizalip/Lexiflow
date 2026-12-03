@@ -35,7 +35,9 @@ public final class MainActivity extends AppCompatActivity {
     private TextInputEditText query;
     private TextInputEditText savedQuery;
     private OfflinePronunciation pronunciation;
-    private LearningGuides.Category guideCategory;
+    private int guideCategory;
+    private String guideLanguage;
+    private java.time.YearMonth calendarMonth = java.time.YearMonth.now();
     private Integer restoredPersonalScroll;
     private final OnBackPressedCallback back = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() {
@@ -68,8 +70,11 @@ public final class MainActivity extends AppCompatActivity {
 
         model = new ViewModelProvider(this).get(FoundationViewModel.class);
         model.connect(this);
-        if (savedState != null && savedState.containsKey("personalScroll")) {
-            restoredPersonalScroll = savedState.getInt("personalScroll");
+        if (savedState != null) {
+            if (savedState.containsKey("personalScroll")) restoredPersonalScroll = savedState.getInt("personalScroll");
+            guideCategory = savedState.getInt("guideCategory");
+            guideLanguage = savedState.getString("guideLanguage");
+            calendarMonth = java.time.YearMonth.parse(savedState.getString("calendarMonth",calendarMonth.toString()));
         }
         toolbar = findViewById(R.id.toolbar);
         navigation = findViewById(R.id.navigation);
@@ -126,7 +131,8 @@ public final class MainActivity extends AppCompatActivity {
             else renderHomeCollections();
         });
         model.homeRanks.observe(this, ranks -> {
-            if (model.screen() == Screen.PROGRESS) renderPersonal();
+            if (model.screen() == Screen.PROGRESS || model.screen() == Screen.STUDY
+                    && model.quiz() != null && model.quiz().finished()) renderPersonal();
             else renderHomeRank();
         });
         model.activation.observe(this,stage -> {
@@ -152,18 +158,22 @@ public final class MainActivity extends AppCompatActivity {
         var account = model.guestAccount();
         if (account != null) {
             account.state.observe(this, state -> {
-                if (model.screen() == Screen.PROFILE || model.screen() == Screen.TEACHER) renderPersonal();
+                if (model.screen() == Screen.PROFILE || model.screen() == Screen.TEACHER
+                        || model.screen() == Screen.ASSIGNMENTS || model.screen() == Screen.REVIEW) renderPersonal();
             });
             account.invitation.observe(this, link -> {
                 if (link == null) return;
                 account.invitation.setValue(null);
-                if (model.screen() != Screen.PROFILE) return;
+                if (model.screen() != Screen.PROFILE && model.screen() != Screen.ASSIGNMENTS) return;
                 var send = new android.content.Intent(android.content.Intent.ACTION_SEND)
                         .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,link);
                 startActivity(android.content.Intent.createChooser(send,getString(R.string.guest_invite)));
             });
         }
-        model.quizUpdated.observe(this, value -> renderPersonal());
+        model.quizUpdated.observe(this, value -> {
+            if (model.screen() == Screen.SETTINGS) renderDictionary();
+            else renderPersonal();
+        });
         model.studyNavigation.observe(this, changed -> {
             if (Boolean.TRUE.equals(changed)) {
                 model.studyNavigation.setValue(false);
@@ -248,7 +258,8 @@ public final class MainActivity extends AppCompatActivity {
         findViewById(R.id.title).setVisibility(showTitle ? View.VISIBLE : View.GONE);
         findViewById(R.id.study_next).setVisibility(View.GONE);
         findViewById(R.id.screen_panel).setVisibility(screen == Screen.COLLECTIONS || screen == Screen.STUDY || screen == Screen.STUDY_PREP
-                || screen == Screen.REVIEW || screen == Screen.PROFILE || screen == Screen.TEACHER || screen == Screen.CURATED
+                || screen == Screen.REVIEW || screen == Screen.PROFILE || screen == Screen.TEACHER
+                || screen == Screen.ASSIGNMENTS || screen == Screen.ABOUT || screen == Screen.CURATED
                 || screen == Screen.GUIDES ? View.GONE : View.VISIBLE);
         setTitle(screen == Screen.ENTRY ? R.string.app_name : screen.title);
         findViewById(R.id.pair).setVisibility(screen == Screen.SETTINGS ? View.VISIBLE : View.GONE);
@@ -282,10 +293,8 @@ public final class MainActivity extends AppCompatActivity {
         direction.setContentDescription(getString(R.string.direction_accessibility,label));
         MaterialButton language = findViewById(R.id.study_language);
         language.setVisibility(model.availableStatisticsLanguages().size() > 1 ? View.VISIBLE : View.GONE);
-        language.setText(languageName(model.studyLanguage()));
-        language.setContentDescription(getString(R.string.study_language)+" · "+language.getText());
-        findViewById(R.id.dictionary_pilot_notice).setVisibility(isMultilingualPilot()
-                && !"en".equals(model.studyLanguage()) ? View.VISIBLE : View.GONE);
+        language.setText(model.studyLanguage().toUpperCase(java.util.Locale.ROOT));
+        language.setContentDescription(getString(R.string.study_language)+" · "+languageName(model.studyLanguage()));
         renderHomeCollections();
         renderHomeRank();
         var state = model.dictionaryView.getValue();
@@ -296,6 +305,18 @@ public final class MainActivity extends AppCompatActivity {
                     this::chooseAppearance);
             addOutlineAction(rows,getString(R.string.mastery_display) + " · " + getString(masteryModeLabel(model.masteryMode())),
                     this::chooseMasteryMode);
+            addOutlineAction(rows,getString(R.string.study_language)+" · "+languageName(model.studyLanguage()),
+                    this::chooseStudyLanguage);
+            if (model.directStudy()) {
+                addSectionHeading(rows,getString(R.string.editorial_learning_settings));
+                var settings = model.studySettings();
+                if (settings.premium()) {
+                    addOutlineAction(rows,getString(R.string.quiz_length,settings.limit()),this::chooseStudyLength);
+                    addOutlineAction(rows,getString(R.string.study_enabled_types),this::chooseStudyTypes);
+                } else {
+                    addDetail(rows,getString(R.string.study_free_mode)+" · "+getString(R.string.quiz_length,settings.limit()));
+                }
+            }
             heading.setText(switch (state.status()) {
                 case AVAILABLE -> R.string.dictionary_available;
                 case MISSING -> R.string.no_installed_dictionary;
@@ -377,10 +398,8 @@ public final class MainActivity extends AppCompatActivity {
     private void chooseStudyLanguage() {
         var choices = app.lexiflow.data.StudyLanguages.SUPPORTED.stream()
                 .filter(model.availableStatisticsLanguages()::contains).collect(java.util.stream.Collectors.toList());
-        boolean pilot = isMultilingualPilot();
-        String[] names = choices.stream().map(code -> pilot && !"en".equals(code)
-                ? getString(R.string.dictionary_pilot_language,languageName(code))
-                : languageName(code)).toArray(String[]::new);
+        if (choices.isEmpty()) return;
+        String[] names = choices.stream().map(this::languageName).toArray(String[]::new);
         new MaterialAlertDialogBuilder(this).setTitle(R.string.study_language)
                 .setSingleChoiceItems(names,choices.indexOf(model.studyLanguage()),(dialog,which) -> {
                     dialog.dismiss();
@@ -406,9 +425,9 @@ public final class MainActivity extends AppCompatActivity {
 
     private String searchDirection(boolean reverse) {
         String code = model.studyLanguage();
-        if ("en".equals(code)) return getString(reverse ? R.string.reverse_search : R.string.forward_search);
-        String upper = code.toUpperCase(java.util.Locale.ROOT);
-        return getString(R.string.search_direction_pair,reverse ? "RU" : upper,reverse ? upper : "RU");
+        String study = languageName(code);
+        String russian = languageName("ru");
+        return getString(R.string.search_direction_pair,reverse ? russian : study,reverse ? study : russian);
     }
 
     private void renderHomeCollections() {
@@ -419,13 +438,36 @@ public final class MainActivity extends AppCompatActivity {
         guide.setVisibility(show ? View.VISIBLE : View.GONE);
         guide.removeAllViews();
         if (show) {
-            navigationRow(guide,R.drawable.ic_rank_book,getString(R.string.guides_title),"",false,() -> open(Screen.GUIDES));
+            addSectionHeading(guide,getString(R.string.editorial_home_guides));
+            var scroll = new android.widget.HorizontalScrollView(this);
+            scroll.setHorizontalScrollBarEnabled(false);
+            var shelf = new LinearLayout(this);
+            scroll.addView(shelf);
+            guide.addView(scroll);
+            for (var article : LearningGuides.ALL) {
+                if (!article.available(model.studyLanguage())) continue;
+                var tile = new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                var params = new LinearLayout.LayoutParams(dp(154),LinearLayout.LayoutParams.WRAP_CONTENT);
+                params.setMarginEnd(dp(12));
+                shelf.addView(tile,params);
+                tile.addView(editorialImage(EditorialArt.guide(article.title()),-1,86,true));
+                addDetail(tile,getString(article.title()));
+                tile.setFocusable(true);
+                tile.setOnClickListener(v -> {
+                    model.selectGuide(article.title());
+                    open(Screen.GUIDES);
+                });
+            }
+            addTextAction(guide,R.string.guides_title,() -> {
+                model.selectGuide(0);
+                open(Screen.GUIDES);
+            });
             if (!model.searchHistory().isEmpty()) addTextAction(guide,R.string.search_history,this::showSearchHistory);
         }
         var local = model.homeCollections.getValue();
         var collections = local == null ? java.util.List.<PersonalDatabase.Collection>of() : local;
-        var builtIn = currentCuratedTopics();
-        boolean hasPreview = show && (!collections.isEmpty() || !builtIn.isEmpty());
+        boolean hasPreview = show && !collections.isEmpty();
         rows.setVisibility(hasPreview ? View.VISIBLE : View.GONE);
         if (!hasPreview) return;
         rows.removeAllViews();
@@ -437,7 +479,7 @@ public final class MainActivity extends AppCompatActivity {
             title.setMaxLines(1);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
-        for (int i=0;i<Math.min(3-collections.size(),builtIn.size());i++) addCuratedRow(rows,builtIn.get(i));
+        addTextAction(rows,R.string.guides_all,() -> openCollection(0));
     }
 
     private java.util.List<CuratedCollections.Collection> currentCuratedTopics() {
@@ -480,9 +522,17 @@ public final class MainActivity extends AppCompatActivity {
         row.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) return;
         row.removeAllViews();
-        var rank = ranks.general();
-        navigationRow(row,R.drawable.ic_rank_book,rankName(rank,R.array.learning_ranks),
-                rankProgress(rank,R.string.rank_more),false,() -> open(Screen.PROGRESS));
+        var card = new LinearLayout(this);
+        card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        var labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        card.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        addDetail(labels,getString(R.string.editorial_your_rank));
+        addRankProgress(labels,ranks.general(),false);
+        card.addView(editorialImage(EditorialArt.rank(false,ranks.general().index()),112,112,false));
+        card.setFocusable(true);
+        card.setOnClickListener(v -> open(Screen.PROGRESS));
+        row.addView(card);
     }
 
     private String rankName(LearningRanks.Rank rank,int names) {
@@ -492,6 +542,33 @@ public final class MainActivity extends AppCompatActivity {
 
     private String rankProgress(LearningRanks.Rank rank,int nextLevel) {
         return rank.remaining() == 0 ? getString(R.string.rank_maximum) : getString(nextLevel,rank.remaining());
+    }
+
+    private int dp(int value) {
+        return value < 0 ? value : Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private android.widget.ImageView editorialImage(int image,int width,int height,boolean framed) {
+        var view = new com.google.android.material.imageview.ShapeableImageView(this);
+        view.setLayoutParams(new LinearLayout.LayoutParams(dp(width),dp(height)));
+        view.setScaleType(framed ? android.widget.ImageView.ScaleType.CENTER_CROP
+                : android.widget.ImageView.ScaleType.FIT_CENTER);
+        if (framed) {
+            view.setShapeAppearanceModel(view.getShapeAppearanceModel().toBuilder()
+                    .setAllCornerSizes(dp(12)).build());
+        }
+        view.setImageResource(image);
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return view;
+    }
+
+    private void addRankProgress(LinearLayout rows,LearningRanks.Rank rank,boolean multilingual) {
+        addSectionHeading(rows,rankName(rank,multilingual ? R.array.multilingual_ranks : R.array.learning_ranks));
+        addDetail(rows,rankProgress(rank,multilingual ? R.string.rank_more_multilingual : R.string.rank_more));
+        var bar = new com.google.android.material.progressindicator.LinearProgressIndicator(this);
+        bar.setMax(100);
+        bar.setProgress(LearningRanks.percent(rank,multilingual));
+        rows.addView(bar,new LinearLayout.LayoutParams(-1,-2));
     }
 
     private int dictionaryLoadingLabel() {
@@ -537,7 +614,7 @@ public final class MainActivity extends AppCompatActivity {
                     view.mastery() == null ? app.lexiflow.data.MasteryState.EMPTY : view.mastery());
         }
         var pronunciations = metadataValues(metadata,"ipa","pronunciation");
-        if (!pronunciations.isEmpty()) addTranscriptions(hero.findViewById(R.id.article_ipa),pronunciations);
+        if (!inStudy && !pronunciations.isEmpty()) addTranscriptions(hero.findViewById(R.id.article_ipa),pronunciations);
         TextView translation = hero.findViewById(R.id.article_translation);
         translation.setText(translations.isEmpty() ? getString(R.string.article_no_translation) : translations.get(0));
         TextView variants = hero.findViewById(R.id.article_variants);
@@ -552,6 +629,10 @@ public final class MainActivity extends AppCompatActivity {
                     () -> model.addWord(view,sense));
             add.setEnabled(!view.added());
         }
+        var definitions = metadataValues(metadata,"definition");
+        if (!definitions.isEmpty()) addDetail(addBlock(rows,getString(R.string.article_definition)),
+                String.join("\n\n",definitions));
+
         boolean research = view.corpusVersion()!=null && view.corpusVersion().startsWith("research-");
         var alternatives = entry.senses().stream().filter(other -> other != sense
                 && !ArticleDisplay.translations(other,research).isEmpty()).collect(java.util.stream.Collectors.toList());
@@ -566,15 +647,14 @@ public final class MainActivity extends AppCompatActivity {
             });
         }
 
-        var definitions = metadataValues(metadata,"definition");
-        if (!definitions.isEmpty()) addDetail(addBlock(rows,getString(R.string.article_definition)),
-                String.join("\n\n",definitions));
-
         articleExamples(rows,sense,metadata);
         var details = articleDetails(entry,sense,metadata);
         if (!details.isEmpty()) expandable(rows,R.string.article_more,content -> addDetail(content,String.join("\n\n",details)));
+        if (!inStudy && view.note() != null && !view.note().isBlank()) {
+            addDetail(addBlock(rows,getString(R.string.editorial_personal_note)),view.note());
+        }
         var levels = metadataValues(metadata,"cefr");
-        if (!levels.isEmpty()) addDetail(rows,getString(R.string.article_level,String.join(" · ",levels)));
+        if (!levels.isEmpty()) addSectionHeading(rows,getString(R.string.article_level,String.join(" · ",levels)));
         addTextAction(rows,R.string.article_sources,() -> showArticleSources(entry));
         if (sense != null) addTextAction(rows,view.manualKnown() ? R.string.study_unmark_known : R.string.study_mark_known,
                 () -> {
@@ -644,6 +724,7 @@ public final class MainActivity extends AppCompatActivity {
         rows.addView(label);
         var text = inflateArticleDetail(rows);
         text.setId(R.id.article_transcriptions);
+        text.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.NORMAL));
         text.setTextIsSelectable(false);
         text.setText(full);
         text.setMaxLines(2);
@@ -818,6 +899,17 @@ public final class MainActivity extends AppCompatActivity {
             renderTeacher(rows);
             return;
         }
+        if (screen == Screen.ASSIGNMENTS) {
+            renderMyAssignments(rows);
+            return;
+        }
+        if (screen == Screen.ABOUT) {
+            rows.addView(editorialImage(R.drawable.lf_art_world_books,-1,96,true));
+            addDetail(rows,getString(R.string.research_corpus_notice));
+            if (isMultilingualPilot()) addDetail(rows,getString(R.string.dictionary_pilot_details));
+            if (model.edition() == AppEdition.DEMO) addDetail(rows,getString(R.string.demo_edition_description));
+            return;
+        }
         if (screen == Screen.GUIDES) {
             renderGuides(rows);
             return;
@@ -845,12 +937,31 @@ public final class MainActivity extends AppCompatActivity {
             case VOCABULARY -> {
                 findViewById(R.id.screen_panel).setVisibility(state.savedCount()==0 ? View.VISIBLE : View.GONE);
                 if (state.savedCount() > 0) {
+                    var filters = new com.google.android.material.tabs.TabLayout(this);
+                    int[] labels = {R.string.guides_all,R.string.editorial_learning_filter,R.string.editorial_learned_filter};
+                    for (int i=0;i<labels.length;i++) {
+                        filters.addTab(filters.newTab().setText(labels[i]),model.savedMasteryFilter() == i);
+                    }
+                    rows.addView(filters);
+                    filters.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {
+                        @Override public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) {}
+                        @Override public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) {}
+                        @Override public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) {
+                            model.setSavedMasteryFilter(tab.getPosition());
+                        }
+                    });
                     if (state.rowCount() == 0) addDetail(rows,getString(state.notesOnly() && state.savedQuery().trim().isEmpty()
                             ? R.string.no_saved_notes : R.string.no_saved_matches));
                 } else addAction(rows,getString(R.string.study_find_word),() -> open(Screen.SEARCH));
                 addPageControls(rows,state);
                 for (var item : state.saved()) {
-                    View row = wordRow(rows,item.spelling,savedTranslation(item),state.sourceLanguages().get(item.entryId),
+                    String language = state.sourceLanguages().get(item.entryId);
+                    View row = wordRow(rows,item.spelling,savedTranslation(item),language,
+                            () -> {
+                                if (model.directStudy()) openSavedFromList(item);
+                                else savedMenu(item,state);
+                            });
+                    if (model.directStudy()) addSavedMenu(row.findViewById(R.id.result_line),item.spelling,
                             () -> savedMenu(item,state));
                     row.setTag(item.id);
                     addMasteryRing(row.findViewById(R.id.result_line),state.mastery().get(item.id));
@@ -861,16 +972,30 @@ public final class MainActivity extends AppCompatActivity {
                 boolean list = state.collection() == 0;
                 findViewById(R.id.title).setVisibility(list ? View.VISIBLE : View.GONE);
                 if (list) {
-                    addAction(rows,getString(R.string.create_collection),() -> collectionName(null));
-                    for (var collection : state.collections()) {
-                        int count = state.collectionCounts().getOrDefault(collection.id,0);
-                        navigationRow(rows,R.drawable.ic_folder,collection.name,getString(R.string.collection_words,count),
-                                false,() -> { model.selectCollection(collection.id); renderPersonal(); });
-                    }
-                    var topics = currentCuratedTopics();
-                    if (!topics.isEmpty()) {
-                        addSectionHeading(rows,getString(R.string.curated_collections));
+                    var tabs = new com.google.android.material.tabs.TabLayout(this);
+                    tabs.addTab(tabs.newTab().setText(R.string.editorial_personal_decks),!model.editorialDecks());
+                    tabs.addTab(tabs.newTab().setText(R.string.editorial_editor_decks),model.editorialDecks());
+                    rows.addView(tabs);
+                    tabs.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {
+                        @Override public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) {}
+                        @Override public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) {}
+                        @Override public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) {
+                            model.showEditorialDecks(tab.getPosition() == 1);
+                            renderPersonal();
+                        }
+                    });
+                    if (model.editorialDecks()) {
+                        var topics = currentCuratedTopics();
+                        if (topics.isEmpty()) addDetail(rows,getString(R.string.curated_unavailable));
                         for (var topic : topics) addCuratedRow(rows,topic);
+                    } else {
+                        if (state.collections().isEmpty()) rows.addView(editorialImage(R.drawable.lf_art_gift_books,-1,96,true));
+                        addAction(rows,getString(R.string.create_collection),() -> collectionName(null));
+                        for (var collection : state.collections()) {
+                            int count = state.collectionCounts().getOrDefault(collection.id,0);
+                            navigationRow(rows,R.drawable.ic_folder,collection.name,getString(R.string.collection_words,count),
+                                    false,() -> { model.selectCollection(collection.id); renderPersonal(); });
+                        }
                     }
                 } else {
                     for (var collection : state.collections()) {
@@ -893,8 +1018,8 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void addCuratedRow(LinearLayout rows,CuratedCollections.Collection topic) {
-        navigationRow(rows,topic.icon(),getString(topic.title()),getString(R.string.collection_words,topic.words().size()),
-                false,() -> {
+        illustratedRow(rows,EditorialArt.collection(topic.title()),getString(topic.title()),
+                getString(R.string.collection_words,topic.words().size()),() -> {
                     if (model.screen() == Screen.SEARCH) {
                         model.setCollection(0);
                         model.open(Screen.COLLECTIONS);
@@ -913,8 +1038,13 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         ((TextView)findViewById(R.id.title)).setText(selected.title());
-        addAction(rows,getString(R.string.curated_practice),() -> model.practiceCurated(selected));
-        addOutlineAction(rows,getString(R.string.curated_copy),() -> model.copyCurated(selected,getString(selected.title())));
+        rows.addView(editorialImage(EditorialArt.collection(selected.title()),-1,120,true));
+        addDetail(rows,getString(R.string.editorial_deck_brand)+" · "+languageName(selected.language())+" · "
+                +getString(R.string.collection_words,selected.words().size()));
+        addAction(rows,getString(R.string.editorial_deck_study),() -> model.practiceCurated(selected))
+                .setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+        addOutlineAction(rows,getString(R.string.curated_copy),() -> model.copyCurated(selected,getString(selected.title())))
+                .setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
         for (var word : selected.words()) {
             wordRow(rows,word.entry().spelling(),String.join(", ",ArticleDisplay.translations(word.sense(),true)),
                     word.entry().language(),() -> {
@@ -927,25 +1057,56 @@ public final class MainActivity extends AppCompatActivity {
     private void renderGuides(LinearLayout rows) {
         int selected = model.selectedGuide();
         if (selected != 0) {
-            for (var article : LearningGuides.ALL) if (article.title() == selected && article.available(model.studyLanguage())) {
+            for (var article : LearningGuides.ALL) if (article.title() == selected) {
                 ((TextView)findViewById(R.id.title)).setText(article.title());
-                addDetail(rows,getString(article.body()));
+                rows.addView(editorialImage(EditorialArt.guide(article.title()),-1,144,true));
+                String key = getResources().getResourceEntryName(article.title());
+                addTextAction(rows,model.guideBookmarked(key) ? R.string.editorial_remove_bookmark
+                        : R.string.editorial_bookmark,() -> {
+                    model.toggleGuideBookmark(key);
+                    renderPersonal();
+                });
+                var body = inflateArticleDetail(rows);
+                body.setText(article.body());
+                body.setTextSize(17);
+                body.setLineSpacing(dp(4),1f);
+                rows.addView(body);
+                if (article.available(model.studyLanguage())) {
+                    addOutlineAction(rows,getString(R.string.study_home),() -> open(Screen.REVIEW));
+                }
                 return;
             }
         }
         ((TextView)findViewById(R.id.title)).setText(R.string.guides_title);
-        String[] labels = {getString(R.string.guides_all),getString(R.string.guides_languages),getString(R.string.guides_app)};
-        int checked = guideCategory == null ? 0 : guideCategory.ordinal()+1;
-        addOutlineAction(rows,labels[checked],() -> new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.guides_category).setSingleChoiceItems(labels,checked,(dialog,which) -> {
+        String[] labels = {getString(R.string.guides_all),getString(R.string.editorial_recommendations),getString(R.string.guides_languages)};
+        addOutlineAction(rows,labels[guideCategory],() -> new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.guides_category).setSingleChoiceItems(labels,guideCategory,(dialog,which) -> {
                     dialog.dismiss();
-                    guideCategory = which == 0 ? null : LearningGuides.Category.values()[which-1];
+                    guideCategory = which;
                     renderPersonal();
                 }).setNegativeButton(android.R.string.cancel,null).show());
+        if (guideCategory == 2) {
+            var languages = java.util.List.copyOf(app.lexiflow.data.StudyLanguages.SUPPORTED);
+            var names = new String[languages.size()+1];
+            names[0] = getString(R.string.progress_all_languages);
+            for (int i=0;i<languages.size();i++) names[i+1] = languageName(languages.get(i));
+            int current = guideLanguage == null ? 0 : languages.indexOf(guideLanguage)+1;
+            addOutlineAction(rows,names[current],() -> new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.guides_languages).setSingleChoiceItems(names,current,(dialog,which) -> {
+                        guideLanguage = which == 0 ? null : languages.get(which-1);
+                        dialog.dismiss();
+                        renderPersonal();
+                    }).setNegativeButton(android.R.string.cancel,null).show());
+        }
         for (var article : LearningGuides.ALL) {
-            if (!article.available(model.studyLanguage())) continue;
-            if (guideCategory != null && article.category() != guideCategory) continue;
-            navigationRow(rows,R.drawable.ic_rank_book,getString(article.title()),"",false,() -> {
+            if (guideCategory == 1 && !article.available(model.studyLanguage())) continue;
+            if (guideCategory == 2 && (article.category() != LearningGuides.Category.LANGUAGES
+                    || guideLanguage != null && !article.available(guideLanguage))) continue;
+            String key = getResources().getResourceEntryName(article.title());
+            String caption = article.language() == null ? "" : languageName(article.language());
+            if (model.guideBookmarked(key)) caption = caption.isEmpty() ? getString(R.string.editorial_bookmarked)
+                    : caption+" · "+getString(R.string.editorial_bookmarked);
+            illustratedRow(rows,EditorialArt.guide(article.title()),getString(article.title()),caption,() -> {
                 model.selectGuide(article.title());
                 ((ScrollView)findViewById(R.id.scroll)).scrollTo(0,0);
                 renderPersonal();
@@ -981,6 +1142,16 @@ public final class MainActivity extends AppCompatActivity {
                 LocalDictionaryRepository.isResearchProfile(this)).replace(" · ",", ") : item.custom;
     }
 
+    private void addSavedMenu(LinearLayout line,String spelling,Runnable action) {
+        var menu = new androidx.appcompat.widget.AppCompatImageButton(this,null,
+                androidx.appcompat.R.attr.borderlessButtonStyle);
+        menu.setImageResource(R.drawable.ic_more);
+        menu.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.editorial_accent)));
+        menu.setContentDescription(getString(R.string.editorial_word_actions,spelling));
+        menu.setOnClickListener(v -> action.run());
+        line.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(48)));
+    }
+
     private View navigationRow(LinearLayout rows,int icon,CharSequence title,CharSequence detail,
                                boolean primary,Runnable action) {
         var row = (com.google.android.material.card.MaterialCardView)getLayoutInflater()
@@ -1010,17 +1181,47 @@ public final class MainActivity extends AppCompatActivity {
         return row;
     }
 
+    private void illustratedRow(LinearLayout rows,int art,String title,String caption,Runnable action) {
+        var card = new com.google.android.material.card.MaterialCardView(this);
+        card.setRadius(dp(18));
+        card.setCardElevation(0f);
+        card.setCardBackgroundColor(getColor(R.color.paper));
+        card.setStrokeColor(getColor(R.color.editorial_divider));
+        card.setStrokeWidth(dp(1));
+        var layout = new LinearLayout(this);
+        layout.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        layout.setPadding(dp(12),dp(10),dp(14),dp(10));
+        layout.addView(editorialImage(art,76,70,true));
+        var text = new LinearLayout(this);
+        text.setOrientation(LinearLayout.VERTICAL);
+        text.setPaddingRelative(dp(12),0,0,0);
+        layout.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+        addSectionHeading(text,title);
+        if (!caption.isEmpty()) addDetail(text,caption);
+        card.addView(layout);
+        if (action != null) {
+            card.setOnClickListener(v -> action.run());
+            card.setFocusable(true);
+        }
+        var params = new LinearLayout.LayoutParams(-1,-2);
+        params.setMargins(0,dp(8),0,dp(4));
+        rows.addView(card,params);
+    }
+
     private void renderProfile(LinearLayout rows) {
         if (model.edition() == AppEdition.DEMO) {
-            var profile = addBlock(rows,getString(R.string.demo_edition_title));
             int mode = model.demoTeacher() ? R.string.demo_mode_teacher
                     : model.studySettings().premium() ? R.string.demo_mode_student : R.string.demo_mode_free;
-            addDetail(profile,getString(mode));
+            navigationRow(rows,R.drawable.ic_rank_book,getString(mode),languageName(model.studyLanguage()),true,null);
+            var profile = addBlock(rows,getString(R.string.editorial_premium));
+            profile.addView(editorialImage(R.drawable.lf_art_premium,-1,88,true));
             addDetail(profile,getString(R.string.study_tier_summary));
             addOutlineAction(profile,getString(R.string.demo_change_mode),this::chooseDemoEdition);
             if (model.demoTeacher()) addOutlineAction(profile,getString(R.string.teacher_cabinet),() -> open(Screen.TEACHER));
         } else if (model.edition() == AppEdition.GUEST) {
             renderGuestProfile(rows);
+        } else {
+            navigationRow(rows,R.drawable.ic_rank_book,getString(R.string.profile),languageName(model.studyLanguage()),true,null);
         }
         var snapshot = model.personalView.getValue();
         if (snapshot != null && snapshot.screen() == Screen.PROFILE) {
@@ -1029,22 +1230,33 @@ public final class MainActivity extends AppCompatActivity {
             addDetail(summary,getString(R.string.progress_stage2_summary,stats.known(),stats.learning()));
             addDetail(summary,getString(R.string.progress_stage2_completed,stats.completed()));
         }
+        addSectionHeading(rows,getString(R.string.editorial_my_library));
         navigationRow(rows,R.drawable.ic_progress,getString(R.string.profile_statistics),"",false,() -> open(Screen.PROGRESS))
                 .setId(R.id.profile_statistics);
         navigationRow(rows,R.drawable.ic_vocabulary,getString(R.string.vocabulary),"",false,() -> open(Screen.VOCABULARY))
                 .setId(R.id.profile_vocabulary);
         navigationRow(rows,R.drawable.ic_folder,getString(R.string.collections),"",false,() -> openCollection(0))
                 .setId(R.id.profile_collections);
+        navigationRow(rows,R.drawable.ic_vocabulary,getString(R.string.editorial_assignments),"",false,
+                () -> open(Screen.ASSIGNMENTS));
+        addSectionHeading(rows,getString(R.string.editorial_application));
         navigationRow(rows,R.drawable.ic_settings,getString(R.string.settings),"",false,() -> open(Screen.SETTINGS))
                 .setId(R.id.profile_settings);
+        navigationRow(rows,R.drawable.ic_rank_book,getString(R.string.editorial_about),"",false,() -> open(Screen.ABOUT));
+        navigationRow(rows,R.drawable.ic_rank_book,getString(R.string.editorial_telegram),"",false,
+                () -> openGuestTelegram("https://t.me/Lexiflowapp_bot"));
     }
 
     private void renderGuestProfile(LinearLayout rows) {
         var guest = model.guestAccount();
         var state = guest.state.getValue();
         var account = state.account();
-        var profile = addBlock(rows,getString(account == null ? R.string.guest_edition_title : R.string.guest_account));
-        if (account == null) addDetail(profile,getString(R.string.guest_edition_description));
+        int tier = account == null ? R.string.editorial_guest_free
+                : guest.premium() ? R.string.guest_premium : R.string.guest_account_free;
+        navigationRow(rows,R.drawable.ic_rank_book,account == null ? getString(R.string.guest_edition_title) : account.name(),
+                languageName(model.studyLanguage())+" · "+getString(tier),true,null);
+        var profile = addBlock(rows,getString(R.string.editorial_premium));
+        profile.addView(editorialImage(R.drawable.lf_art_premium,-1,88,true));
         addDetail(profile,getString(R.string.study_tier_summary));
         if (!guest.configured()) {
             addDetail(profile,getString(R.string.guest_unconfigured));
@@ -1075,7 +1287,34 @@ public final class MainActivity extends AppCompatActivity {
             addAction(profile,getString(R.string.guest_enter_code),this::guestCodeDialog);
         }
         if (guest.teacher()) addOutlineAction(profile,getString(R.string.teacher_cabinet),() -> open(Screen.TEACHER));
-        if (guest.student()) renderGuestAssignments(rows,guest,state,false);
+    }
+
+    private void renderMyAssignments(LinearLayout rows) {
+        var guest = model.guestAccount();
+        if (guest == null) {
+            addDetail(rows,getString(R.string.editorial_demo_assignment_info));
+            if (model.demoTeacher()) addAction(rows,getString(R.string.teacher_cabinet),() -> open(Screen.TEACHER));
+            return;
+        }
+        if (guest.student()) {
+            var state = guest.state.getValue();
+            if (state.message() != 0) addDetail(rows,getString(state.message()));
+            if (state.busy()) {
+                addDetail(rows,getString(R.string.guest_request_in_progress));
+                return;
+            }
+            if (state.links().isEmpty()) addDetail(rows,getString(R.string.editorial_teacher_invite));
+            if (state.assignments().isEmpty()) rows.addView(editorialImage(R.drawable.lf_motif_signpost,-1,84,true));
+            addOutlineAction(rows,getString(R.string.guest_refresh),guest::refresh);
+            renderGuestAssignments(rows,guest,state,false);
+        } else if (guest.teacher()) {
+            addAction(rows,getString(R.string.teacher_cabinet),() -> open(Screen.TEACHER));
+        } else {
+            addDetail(rows,getString(R.string.editorial_assign_connect));
+            if (guest.configured()) addAction(rows,getString(R.string.guest_enter_code),this::guestCodeDialog);
+            if (guest.bot() != null) addOutlineAction(rows,getString(R.string.guest_register_telegram),
+                    () -> openGuestTelegram(guest.bot()));
+        }
     }
 
     private void openGuestTelegram(String url) {
@@ -1135,7 +1374,10 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         addOutlineAction(rows,getString(R.string.guest_refresh),guest::refresh);
-        if (guest.teacher()) renderGuestAssignments(rows,guest,state,true);
+        if (guest.teacher()) {
+            addDetail(rows,getString(R.string.editorial_teacher_totals,state.links().size(),state.assignments().size()));
+            renderGuestAssignments(rows,guest,state,true);
+        }
         else addDetail(rows,getString(R.string.guest_teacher_premium_required));
     }
 
@@ -1167,7 +1409,7 @@ public final class MainActivity extends AppCompatActivity {
                 : R.string.guest_assignment_teacher,peer));
         addDetail(detail,getString(R.string.guest_assignment_language,languageName(assignment.language())));
         addDetail(detail,assignment.mastered() == null
-                ? getString(R.string.guest_assignment_pending,assignment.words().size())
+                ? getString(R.string.editorial_assignment_waiting,assignment.words().size())
                 : getString(R.string.guest_assignment_progress,assignment.mastered(),assignment.words().size()));
         addOutlineAction(detail,getString(R.string.guest_assignment_words),() -> model.previewAssignment(assignment));
         if (!teacher || demo) {
@@ -1189,19 +1431,29 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void chooseTeacherCollection(GuestApi.Link link) {
-        var state = model.personalView.getValue();
-        if (state == null || state.screen() != Screen.TEACHER || state.collections().isEmpty()) {
-            Toast.makeText(this,R.string.create_collection_first,Toast.LENGTH_SHORT).show();
-            return;
-        }
-        var names = state.collections().stream().map(row -> row.name).toArray(String[]::new);
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.guest_assign_collection)
-                .setItems(names,(picker,which) -> new MaterialAlertDialogBuilder(this)
-                        .setMessage(getString(R.string.guest_assign_confirm,names[which],link.name()))
-                        .setNegativeButton(android.R.string.cancel,null)
-                        .setPositiveButton(R.string.guest_assign_collection,
-                                (alert,option) -> model.createAssignment(link,state.collections().get(which).id)).show())
-                .setNegativeButton(android.R.string.cancel,null).show();
+        var languages = app.lexiflow.data.StudyLanguages.SUPPORTED.stream()
+                .filter(model.availableStatisticsLanguages()::contains).collect(java.util.stream.Collectors.toList());
+        var labels = languages.stream().map(this::languageName).toArray(String[]::new);
+        new MaterialAlertDialogBuilder(this).setTitle(link.name())
+                .setItems(labels,(dialog,index) -> {
+                    String language = languages.get(index);
+                    model.assignmentCollections(language,collections -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (collections.isEmpty()) {
+                            Toast.makeText(this,R.string.create_collection_first,Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        var names = collections.stream().map(row -> row.name).toArray(String[]::new);
+                        new MaterialAlertDialogBuilder(this)
+                                .setTitle(getString(R.string.editorial_teacher_choose,labels[index]))
+                                .setItems(names,(picker,which) -> new MaterialAlertDialogBuilder(this)
+                                        .setMessage(getString(R.string.guest_assign_confirm,names[which],link.name()))
+                                        .setNegativeButton(android.R.string.cancel,null)
+                                        .setPositiveButton(R.string.guest_assign_collection,(alert,option) ->
+                                                model.createAssignment(link,collections.get(which).id,language)).show())
+                                .setNegativeButton(android.R.string.cancel,null).show();
+                    });
+                }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
     private void renderProgress(LinearLayout rows,TextView heading,TextView body,FoundationViewModel.PersonalView state) {
@@ -1223,77 +1475,144 @@ public final class MainActivity extends AppCompatActivity {
                         model.filterStatistics(which == 0 ? null : languages.get(which-1));
                     }).setNegativeButton(android.R.string.cancel,null).show());
         }
-        addDetail(rows,getString(R.string.progress_stage2_streaks,stats.currentStreak(),stats.bestStreak()));
-        addDetail(rows,getString(R.string.progress_stage2_completed,stats.completed()));
-        var activity = addBlock(rows,getString(R.string.progress_month));
-        var dateFormat = java.time.format.DateTimeFormatter.ofPattern("d MMM",new java.util.Locale("ru"));
-        int maximum = stats.month().stream().mapToInt(LearningStatistics.Day::answers).max().orElse(0);
-        if (maximum == 0) {
-            addDetail(activity,getString(R.string.progress_month_empty));
-        } else {
-            var bars = new LinearLayout(this);
-            bars.setGravity(android.view.Gravity.BOTTOM);
-            bars.setBaselineAligned(false);
-            bars.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            int height = getResources().getDimensionPixelSize(R.dimen.activity_chart_height);
-            activity.addView(bars,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,height));
-            for (var day : stats.month()) {
-                var bar = new View(this);
-                bar.setBackgroundColor(getColor(day.answers() == 0 ? R.color.editorial_divider : R.color.editorial_accent));
-                var params = new LinearLayout.LayoutParams(0,Math.max(2,Math.round(height*(float)day.answers()/maximum)),1f);
-                params.setMarginEnd(1);
-                bars.addView(bar,params);
-            }
-            addDetail(activity,getString(R.string.progress_chart_range,dateFormat.format(stats.month().get(0).date()),
-                    dateFormat.format(stats.month().get(29).date())));
-            expandable(activity,R.string.progress_days_detail,content -> {
-                for (var day : stats.month()) if (day.answers()>0) {
-                    addDetail(content,getString(R.string.progress_day,dateFormat.format(day.date()),day.answers()));
-                }
-            });
-        }
-        expandable(activity,R.string.progress_calendar,content -> renderActivityCalendar(content,stats.month(),dateFormat));
         var ranks = model.homeRanks.getValue();
         if (ranks != null) {
-            var rankBlock = addBlock(rows,getString(R.string.progress_ranks));
-            addDetail(rankBlock,rankName(ranks.general(),R.array.learning_ranks));
-            addDetail(rankBlock,rankProgress(ranks.general(),R.string.rank_more));
-            addDetail(rankBlock,rankName(ranks.multilingual(),R.array.multilingual_ranks));
-            addDetail(rankBlock,rankProgress(ranks.multilingual(),R.string.rank_more_multilingual));
+            var art = editorialImage(EditorialArt.rank(false,ranks.general().index()),180,180,false);
+            var position = (LinearLayout.LayoutParams)art.getLayoutParams();
+            position.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+            rows.addView(art,position);
+            addRankProgress(rows,ranks.general(),false);
+        }
+        var first = metricRow(rows);
+        addMetric(first,stats.known(),R.string.editorial_known_words);
+        addMetric(first,stats.learning(),R.string.editorial_learning_words);
+        var second = metricRow(rows);
+        addMetric(second,stats.currentStreak(),R.string.editorial_streak);
+        addMetric(second,stats.completed(),R.string.editorial_study_tasks);
+        addDetail(rows,getString(R.string.progress_stage2_streaks,stats.currentStreak(),stats.bestStreak()));
+        findViewById(R.id.screen_panel).setVisibility(View.GONE);
+        var activity = addBlock(rows,getString(R.string.progress_calendar));
+        renderActivityCalendar(activity,stats,calendarMonth);
+        if (ranks != null) {
+            expandable(rows,R.string.editorial_general_ranks,content -> addRankGrid(content,ranks.general(),false));
+            expandable(rows,R.string.editorial_multilingual_ranks,content -> addRankGrid(content,ranks.multilingual(),true));
         }
         addDetail(rows,getString(R.string.progress_stage2_definition));
         addAction(rows,getString(R.string.study_home),() -> open(Screen.REVIEW));
     }
 
-    private void renderActivityCalendar(LinearLayout rows,java.util.List<LearningStatistics.Day> days,
-                                        java.time.format.DateTimeFormatter dateFormat) {
-        int first = days.get(0).date().getDayOfWeek().getValue() - 1;
+    private LinearLayout metricRow(LinearLayout rows) {
+        var line = new LinearLayout(this);
+        line.setBaselineAligned(false);
+        rows.addView(line,new LinearLayout.LayoutParams(-1,-2));
+        return line;
+    }
+
+    private void addMetric(LinearLayout row,int value,int label) {
+        var column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPadding(dp(8),dp(8),dp(8),dp(12));
+        row.addView(column,new LinearLayout.LayoutParams(0,-2,1));
+        var number = inflateArticleDetail(column);
+        number.setTextAppearance(R.style.EditorialMetric);
+        number.setText(String.valueOf(value));
+        column.addView(number);
+        addDetail(column,getString(label));
+    }
+
+    private void addRankGrid(LinearLayout rows,LearningRanks.Rank current,boolean multilingual) {
+        var titles = getResources().getStringArray(multilingual ? R.array.multilingual_ranks : R.array.learning_ranks);
+        for (int first=0;first<titles.length;first+=2) {
+            var line = metricRow(rows);
+            for (int index=first;index<first+2;index++) {
+                var cell = new LinearLayout(this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setPadding(dp(6),dp(6),dp(6),dp(12));
+                line.addView(cell,new LinearLayout.LayoutParams(0,-2,1));
+                var art = editorialImage(EditorialArt.rank(multilingual,index),72,72,false);
+                if (index > current.index()) art.setAlpha(.5f);
+                cell.addView(art);
+                addSectionHeading(cell,titles[index]);
+                addDetail(cell,getString(R.string.editorial_rank_threshold,LearningRanks.threshold(multilingual,index)));
+            }
+        }
+    }
+
+    private void renderActivityCalendar(LinearLayout rows,LearningStatistics stats,java.time.YearMonth selected) {
+        var calendar = new LinearLayout(this);
+        calendar.setOrientation(LinearLayout.VERTICAL);
+        rows.addView(calendar);
+        var today = java.time.LocalDate.now();
+        var current = java.time.YearMonth.from(today);
+        var locale = java.util.Locale.forLanguageTag("ru");
+        var monthTitle = java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy",locale);
+        var dateFormat = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy",locale);
+        var controls = metricRow(calendar);
+        var previous = calendarArrow(controls,"‹",R.string.editorial_calendar_previous,() -> {
+            calendarMonth = selected.minusMonths(1);
+            rows.removeView(calendar);
+            renderActivityCalendar(rows,stats,calendarMonth);
+        });
+        previous.setEnabled(selected.isAfter(java.time.YearMonth.of(1970,1)));
+        var title = inflateArticleDetail(controls);
+        title.setText(monthTitle.format(selected));
+        title.setGravity(android.view.Gravity.CENTER);
+        controls.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        calendarArrow(controls,"›",R.string.editorial_calendar_next,() -> {
+            calendarMonth = selected.plusMonths(1);
+            rows.removeView(calendar);
+            renderActivityCalendar(rows,stats,calendarMonth);
+        }).setEnabled(selected.isBefore(current));
+
+        var days = stats.calendar(selected);
+        if (days.stream().noneMatch(day -> day.answers() > 0)) addDetail(calendar,getString(R.string.editorial_calendar_empty));
+        int offset = selected.atDay(1).getDayOfWeek().getValue()-1;
         String[] weekdays = getResources().getStringArray(R.array.progress_weekdays);
-        for (int start=-7;start<first+days.size();start+=7) {
-            var week = new LinearLayout(this);
-            week.setBaselineAligned(false);
-            rows.addView(week);
+        for (int start=-7;start<offset+days.size();start+=7) {
+            var week = metricRow(calendar);
             for (int column=0;column<7;column++) {
-                int index = start + column - first;
+                int index = start+column-offset;
                 var cell = new TextView(this);
                 cell.setGravity(android.view.Gravity.CENTER);
-                cell.setMinHeight(getResources().getDimensionPixelSize(R.dimen.activity_calendar_cell));
-                var params = new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f);
-                int gap = getResources().getDimensionPixelSize(R.dimen.activity_calendar_gap);
-                params.setMargins(gap,gap,gap,gap);
+                cell.setMinHeight(dp(48));
+                var params = new LinearLayout.LayoutParams(0,-2,1);
+                params.setMargins(dp(1),dp(2),dp(1),dp(2));
                 week.addView(cell,params);
                 if (start < 0) {
                     cell.setText(weekdays[column]);
                 } else if (index >= 0 && index < days.size()) {
                     var day = days.get(index);
+                    int intensity = LearningStatistics.intensity(day.answers());
+                    var shape = new android.graphics.drawable.GradientDrawable();
+                    shape.setCornerRadius(dp(8));
+                    shape.setColor(intensity == 0 ? getColor(R.color.paper) :
+                            androidx.core.graphics.ColorUtils.blendARGB(getColor(R.color.paper),
+                                    getColor(R.color.calendar_activity),.25f*intensity));
+                    if (day.date().equals(today)) shape.setStroke(dp(1),getColor(R.color.editorial_accent));
+                    cell.setBackground(shape);
                     cell.setText(String.valueOf(day.date().getDayOfMonth()));
-                    cell.setContentDescription(getString(R.string.progress_calendar_day,dateFormat.format(day.date()),day.answers()));
-                    boolean active = day.answers() > 0;
-                    cell.setBackgroundColor(getColor(active ? R.color.editorial_accent : R.color.blue_pearl));
-                    cell.setTextColor(getColor(active ? R.color.on_editorial_accent : R.color.ink));
+                    cell.setTextColor(getColor(R.color.ink));
+                    String detail = getString(R.string.progress_calendar_day,dateFormat.format(day.date()),day.answers());
+                    cell.setContentDescription(detail);
+                    cell.setEnabled(!day.date().isAfter(today));
+                    if (cell.isEnabled()) {
+                        cell.setFocusable(true);
+                        cell.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setMessage(detail)
+                                .setPositiveButton(android.R.string.ok,null).show());
+                    }
                 }
             }
         }
+        addDetail(calendar,getString(R.string.editorial_calendar_legend));
+    }
+
+    private MaterialButton calendarArrow(LinearLayout controls,String text,int label,Runnable action) {
+        var button = new MaterialButton(this,null,androidx.appcompat.R.attr.borderlessButtonStyle);
+        button.setText(text);
+        button.setContentDescription(getString(label));
+        button.setOnClickListener(v -> action.run());
+        controls.addView(button,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        return button;
     }
 
     private String savedLabel(PersonalDatabase.Saved item) {
@@ -1518,15 +1837,21 @@ public final class MainActivity extends AppCompatActivity {
             if (model.quiz().studyId() != null) addTextAction(rows,R.string.study_interrupt,model::interruptStudy);
         }
         if (learning.ready == 0 && learning.unstudied > 0) {
-            newWordsRow(rows,learning.unstudied,!resume);
-            reviewWordsRow(rows,learning,false);
+            newWordsRow(rows,learning.unstudied);
+            reviewWordsRow(rows,learning);
         } else {
-            reviewWordsRow(rows,learning,!resume && learning.studied>0);
-            newWordsRow(rows,learning.unstudied,false);
+            reviewWordsRow(rows,learning);
+            newWordsRow(rows,learning.unstudied);
         }
-        navigationRow(rows,R.drawable.ic_folder,getString(R.string.study_by_collection),"",false,
+        illustratedRow(rows,R.drawable.lf_art_gift_books,getString(R.string.study_by_collection),"",
                 () -> open(Screen.COLLECTIONS));
+        var guest = model.guestAccount();
+        if (guest != null && guest.student() && !guest.state.getValue().assignments().isEmpty()) {
+            navigationRow(rows,R.drawable.ic_vocabulary,getString(R.string.editorial_assignments),"",false,
+                    () -> open(Screen.ASSIGNMENTS));
+        }
         if (learning.cards == 0) {
+            rows.addView(editorialImage(R.drawable.lf_motif_study_book,-1,84,true));
             addTextAction(rows,state.savedCount()==0 ? R.string.study_find_word : R.string.study_open_saved,
                     () -> open(state.savedCount()==0 ? Screen.SEARCH : Screen.VOCABULARY));
         }
@@ -1536,6 +1861,18 @@ public final class MainActivity extends AppCompatActivity {
         var settings = model.studySettings();
         if (model.preparingStudy()) {
             addDetail(rows,getString(R.string.study_loading_body));
+            return;
+        }
+        if (model.directStudy()) {
+            if (model.preparationFailed()) {
+                addDetail(rows,getString(R.string.editorial_prepare_error));
+                addAction(rows,getString(R.string.editorial_retry),model::retryPreparation);
+            } else {
+                addDetail(rows,getString(R.string.quiz_none_available));
+                addAction(rows,getString(R.string.study_find_word),() -> open(Screen.SEARCH));
+                if (settings.premium()) addOutlineAction(rows,getString(R.string.settings),() -> open(Screen.SETTINGS));
+            }
+            addTextAction(rows,R.string.back,() -> getOnBackPressedDispatcher().onBackPressed());
             return;
         }
         if (model.studyDemo()) {
@@ -1578,17 +1915,17 @@ public final class MainActivity extends AppCompatActivity {
         }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
-    private void newWordsRow(LinearLayout rows,int count,boolean primary) {
-        navigationRow(rows,R.drawable.ic_vocabulary,getString(R.string.study_new_mode),studyAvailability(count),
-                primary,count==0 ? null : () -> model.startStudy(FoundationViewModel.STUDY_NEW,0));
+    private void newWordsRow(LinearLayout rows,int count) {
+        illustratedRow(rows,R.drawable.lf_art_notebook,getString(R.string.study_new_mode),studyAvailability(count),
+                count==0 ? null : () -> model.startStudy(FoundationViewModel.STUDY_NEW,0));
     }
 
-    private void reviewWordsRow(LinearLayout rows,PersonalDatabase.LearningCounts learning,boolean primary) {
+    private void reviewWordsRow(LinearLayout rows,PersonalDatabase.LearningCounts learning) {
         String caption = getString(R.string.study_no_learned);
         if (learning.studied > 0) caption = learning.ready == 0
                 ? getString(R.string.study_review_early) : getString(R.string.progress_ready,learning.ready);
-        navigationRow(rows,R.drawable.ic_review,getString(R.string.study_review_mode),caption,
-                primary,learning.studied==0 ? null : () -> model.startStudy(FoundationViewModel.STUDY_DUE,0));
+        illustratedRow(rows,R.drawable.lf_art_calendar,getString(R.string.study_review_mode),caption,
+                learning.studied==0 ? null : () -> model.startStudy(FoundationViewModel.STUDY_DUE,0));
     }
 
     private String studyAvailability(int count) {
@@ -1610,7 +1947,7 @@ public final class MainActivity extends AppCompatActivity {
     private void chooseStudyTypes() {
         var settings = model.studySettings();
         int[] names = {R.string.study_type_choice,R.string.study_type_written,R.string.study_type_letters,R.string.study_type_context};
-        int available = model.preparationTypes();
+        int available = model.screen() == Screen.SETTINGS ? StudySettings.BASE_TYPES : model.preparationTypes();
         int[] bits = java.util.stream.IntStream.range(0,names.length)
                 .filter(index -> (available & (1<<index)) != 0).toArray();
         String[] labels = java.util.Arrays.stream(bits).mapToObj(index -> getString(names[index])).toArray(String[]::new);
@@ -1645,11 +1982,18 @@ public final class MainActivity extends AppCompatActivity {
         }
         if (quiz.finished()) {
             View summary = getLayoutInflater().inflate(R.layout.quiz_summary,rows,false);
+            var ranks = model.homeRanks.getValue();
+            if (ranks != null) ((android.widget.ImageView)summary.findViewById(R.id.summary_picture))
+                    .setImageResource(EditorialArt.rank(false,ranks.general().index()));
             ((TextView)summary.findViewById(R.id.summary_tasks)).setText(String.valueOf(quiz.answered()));
-            ((TextView)summary.findViewById(R.id.summary_correct)).setText(String.valueOf(quiz.correct()));
+            ((TextView)summary.findViewById(R.id.summary_correct)).setText(String.valueOf(
+                    model.directStudy() ? quiz.uniqueWords() : quiz.correct()));
+            if (model.directStudy()) ((TextView)summary.findViewById(R.id.summary_middle_label))
+                    .setText(R.string.editorial_session_words);
             ((TextView)summary.findViewById(R.id.summary_words)).setText(String.valueOf(quiz.newlyKnown()));
             rows.addView(summary);
             if (quiz.saved()) {
+                if (ranks != null) addRankProgress(rows,ranks.general(),false);
                 addAction(rows,getString(R.string.study_done),() -> open(Screen.REVIEW));
                 addOutlineAction(rows,getString(R.string.open_progress),() -> open(Screen.PROGRESS));
             } else if (model.grading()) addDetail(rows,getString(R.string.quiz_saving));
@@ -1657,7 +2001,7 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         var question = quiz.question();
-        addSectionHeading(rows,getString(R.string.review));
+        addSectionHeading(rows,getString(R.string.editorial_task_number,quiz.position()+1,quiz.total()));
         String instruction = switch (question.kind()) {
             case CHOICE -> !question.word().sourceAnswer() ? getString(R.string.quiz_personal_instruction)
                     : getString(R.string.quiz_instruction,searchDirection(
@@ -1796,6 +2140,9 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override protected void onSaveInstanceState(Bundle outState) {
         rememberSearchPosition();
+        outState.putInt("guideCategory",guideCategory);
+        outState.putString("guideLanguage",guideLanguage);
+        outState.putString("calendarMonth",calendarMonth.toString());
         if (model.screen() == Screen.VOCABULARY || model.screen() == Screen.COLLECTIONS) {
             outState.putInt("personalScroll",findViewById(R.id.scroll).getScrollY());
         } else if (restoredPersonalScroll != null) {

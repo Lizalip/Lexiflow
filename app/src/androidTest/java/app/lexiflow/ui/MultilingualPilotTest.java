@@ -149,6 +149,8 @@ public class MultilingualPilotTest {
                 assertEquals(card,queue.get(0).id);
                 var exercise = queue.get(0);
                 assertEquals(1,library.scopedSavedCount(sample.language(),false,null));
+                assertEquals(1,library.scopedSavedCount(sample.language(),false,null,1));
+                assertEquals(0,library.scopedSavedCount(sample.language(),false,null,2));
                 var collection = new PersonalDatabase.Collection();
                 collection.name = "P3D1";
                 collection.targetLang = sample.language();
@@ -178,6 +180,9 @@ public class MultilingualPilotTest {
                 assertEquals(1,journal.mastery(exercise.savedId).score());
                 assertEquals(1,journal.learningLemmaCount(sample.language()));
                 db.setManualKnown(item,dictionary,sample.language(),true,3);
+                assertEquals(0,library.scopedSavedCount(sample.language(),false,null,1));
+                assertEquals(exercise.savedId,
+                        library.scopedSavedPage(sample.language(),false,null,2,true,10,0).get(0).id);
                 assertEquals(1,journal.knownLemmaCount(sample.language()));
                 assertEquals(1,journal.activityDays(today.toString(),today.toString(),sample.language()).get(0).answers);
             }
@@ -210,15 +215,15 @@ public class MultilingualPilotTest {
                     case "it" -> "Итальянский";
                     default -> throw new AssertionError(sample.language());
                 };
-                onView(withText("en".equals(sample.language()) ? name
-                        : target.getString(R.string.dictionary_pilot_language,name))).perform(click());
+                onView(withText(name)).perform(click());
+                onView(withId(R.id.study_language)).check(matches(withText(sample.language().toUpperCase(java.util.Locale.ROOT))));
                 scenario.onActivity(activity -> {
                     if (model(activity).reverse()) model(activity).toggleDirection();
                 });
                 onView(withId(R.id.query)).perform(replaceText(sample.query()),closeSoftKeyboard());
                 await(scenario, model -> matchingHit(model,sample)!=null);
-                onView(withId(R.id.dictionary_pilot_notice)).check(matches(withEffectiveVisibility(
-                        "en".equals(sample.language()) ? Visibility.GONE : Visibility.VISIBLE)));
+                onView(withId(R.id.direction)).check(matches(withText(name+" → Русский")));
+                onView(withId(R.id.dictionary_pilot_notice)).check(matches(withEffectiveVisibility(Visibility.GONE)));
             }
             var last = SAMPLES.get(SAMPLES.size()-1);
             onView(withTagValue(is((Object)last.senseId()))).perform(scrollTo(),click());

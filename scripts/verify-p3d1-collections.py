@@ -15,7 +15,7 @@ EXPECTED = {'en': 9, 'de': 3, 'es': 3, 'fr': 2, 'it': 3}
 TOPIC = re.compile(r'new Topic\((?:"([a-z]+)",)?R\.string\.(\w+),R\.drawable\.\w+,([^)]*)\)')
 
 
-def verify(pair):
+def verify(pair, coverage=False):
     with (pair / 'manifest.json').open('rb') as stream:
         if file_digest(stream, 'sha256').hexdigest() != PIN:
             raise ValueError('Expected the pinned P3D1 manifest')
@@ -33,6 +33,7 @@ def verify(pair):
     if len(topics) != source.count('new Topic(') or Counter(lang or 'en' for lang, _, _ in topics) != EXPECTED:
         raise ValueError('The collection inventory differs from the expected catalog')
     seen = set()
+    audited = {}
     with sqlite3.connect((pair / 'dictionary.sqlite').resolve().as_uri() + '?mode=ro', uri=True) as db:
         for language, title, references in topics:
             language = language or 'en'
@@ -52,10 +53,56 @@ def verify(pair):
                 if row is None or (language != 'en' and sense not in allowed[language]):
                     raise ValueError(f'Invalid or unapproved reference {language}/{entry}/{sense}')
                 spellings.append(row[0])
+                audited[sense] = (language, entry)
             print(f'{language.upper()} · {titles[title]} · {len(pairs)} · {", ".join(spellings)}')
+        if coverage:
+            print_coverage(db, manifest, audited)
+
+
+def print_coverage(db, manifest, audited):
+    """Count fields the Android article can display, grouped by distinct sense ID."""
+    notes = manifest['source_entry_notes']['entries']
+    cefr = manifest['entry_cefr']['entries']
+    usage = manifest['entry_usage_examples']['entries']
+    attribution = manifest['attributions']
+    rows = {language: Counter() for language in EXPECTED}
+    for sense, (language, entry) in audited.items():
+        metadata = {row[0] for row in db.execute(
+            'SELECT kind FROM lexical_metadata WHERE entry_id=? OR sense_id=?', (entry, sense))}
+        pos, entry_source, sense_source = db.execute(
+            'SELECT coalesce(nullif(s.pos,\'\'),e.pos), e.attribution_id, s.attribution_id '
+            'FROM entry e JOIN sense s ON e.id=s.entry_id WHERE e.id=? AND s.id=?',
+            (entry, sense)).fetchone()
+        translations = db.execute(
+            'SELECT attribution_id,origin_attribution_id FROM translation '
+            "WHERE sense_id=? AND language='ru' AND length(trim(wording))>0", (sense,)).fetchall()
+        examples = db.execute(
+            'SELECT count(DISTINCT e.id) FROM example e JOIN example_translation t ON t.example_id=e.id '
+            'WHERE e.sense_id=? AND length(trim(e.body))>0 AND length(trim(t.body))>0',
+            (sense,)).fetchone()[0]
+        usage_rows = usage.get(entry, [])
+        examples += len(usage_rows) if isinstance(usage_rows, list) else 1
+        forms = db.execute('SELECT 1 FROM form WHERE entry_id=? LIMIT 1', (entry,)).fetchone()
+        counts = rows[language]
+        sources = [entry_source, sense_source, *(source for pair in translations for source in pair)]
+        counts.update({
+            'senses': 1,
+            'translation': bool(translations),
+            'pos': bool(pos),
+            'definition': 'definition' in metadata or entry in notes,
+            'ipa': 'ipa' in metadata,
+            'paired_examples': examples > 0,
+            'two_paired_examples': examples >= 2,
+            'grammar_forms': forms is not None,
+            'cefr': 'cefr' in metadata or entry in cefr,
+            'provenance': all(source in attribution for source in sources),
+        })
+    print(json.dumps(rows, indent=2))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('pair', type=Path)
-    verify(parser.parse_args().pair)
+    parser.add_argument('--coverage', action='store_true', help='include per-language article coverage')
+    args = parser.parse_args()
+    verify(args.pair, args.coverage)

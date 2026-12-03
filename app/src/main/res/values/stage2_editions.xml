@@ -1,7 +1,7 @@
 <resources>
     <string name="demo_edition_title">Демонстрационный режим</string>
     <string name="demo_edition_description">Выберите локальный режим для показа. Premium в этой сборке бесплатен, регистрации и списания нет.</string>
-    <string name="demo_choose_free">Free</string>
+    <string name="demo_choose_free">Demo Free</string>
     <string name="demo_choose_premium">Demo Premium</string>
     <string name="demo_choose_role">Роль для демонстрации</string>
     <string name="demo_mode_free">Демонстрационный Free</string>

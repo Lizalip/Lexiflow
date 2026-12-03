@@ -27,7 +27,7 @@ public class LanguageSwitchTest {
             scenario.onActivity(activity -> model(activity).recordSearch());
             onView(withId(R.id.study_language)).perform(click());
             onView(withText(R.string.language_german)).perform(click());
-            onView(withId(R.id.direction)).check(matches(withText("DE → RU")));
+            onView(withId(R.id.direction)).check(matches(withText("Немецкий → Русский")));
             onView(withId(R.id.query)).perform(replaceText("Straße"),closeSoftKeyboard());
             scenario.onActivity(activity -> {
                 var model = model(activity);
@@ -47,7 +47,7 @@ public class LanguageSwitchTest {
             });
             onView(withId(R.id.study_language)).perform(click());
             onView(withText("Французский")).perform(click());
-            onView(withId(R.id.direction)).check(matches(withText("FR → RU")));
+            onView(withId(R.id.direction)).check(matches(withText("Французский → Русский")));
             onView(withId(R.id.query)).perform(replaceText("école"),closeSoftKeyboard());
             scenario.onActivity(activity -> model(activity).recordSearch());
             onView(withId(R.id.query)).perform(replaceText("jardin"),closeSoftKeyboard());
@@ -61,8 +61,10 @@ public class LanguageSwitchTest {
             onView(withText(R.string.search_history_clear)).perform(click());
             scenario.onActivity(activity -> assertTrue(model(activity).searchHistory().isEmpty()));
             onView(withText(R.string.guides_title)).perform(scrollTo(),click());
+            onView(withText(R.string.guides_all)).perform(scrollTo(),click());
+            onView(withText(R.string.editorial_recommendations)).perform(click());
             onView(withText(R.string.guide_grammar)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist());
-            onView(withText(R.string.guide_lexiflow)).check(matches(isDisplayed()));
+            onView(withText(R.string.guide_lexiflow)).perform(scrollTo()).check(matches(isDisplayed()));
         }
     }
 

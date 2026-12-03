@@ -84,37 +84,45 @@
     <string name="collection_add_recent">Недавно сохранённые слова</string>
     <string name="study_assess">Как вспомнили ответ?</string>
     <string name="progress_library">Мой словарь и обучение</string>
-    <string name="progress_month">Активность за 30 дней</string>
-    <string name="progress_month_empty">За последние 30 дней ответов пока нет.</string>
-    <string name="progress_chart_range">%1$s — %2$s</string>
-    <string name="progress_days_detail">Ответы по дням</string>
     <string name="progress_stage2_summary">Известных лемм — %1$d · В изучении — %2$d</string>
     <string name="progress_stage2_streaks">Текущая серия — %1$d дн. · Лучшая — %2$d дн.</string>
     <string name="progress_stage2_completed">Выполнено заданий — %1$d</string>
     <string name="progress_stage2_definition">Лемма считается известной, если известно хотя бы одно её значение. Активность учитывается по сохранённым ответам Stage 2.</string>
-    <string name="progress_day">%1$s · %2$d</string>
     <string name="progress_ready">Рекомендуем повторить: %1$d</string>
     <string name="progress_language_filter">Язык статистики</string>
     <string name="progress_all_languages">Все языки</string>
     <string name="progress_calendar">Календарь занятий</string>
     <string name="progress_calendar_day">%1$s. Ответов: %2$d</string>
-    <string name="progress_ranks">Статусы</string>
-    <string name="rank_more">До следующего статуса осталось лемм: %1$d</string>
-    <string name="rank_more_multilingual">До следующего статуса во втором по прогрессу языке осталось лемм: %1$d</string>
+    <string name="rank_more">Слов до следующего статуса — %1$d</string>
+    <string name="rank_more_multilingual">Слов до следующего статуса во втором по прогрессу языке — %1$d</string>
     <string name="rank_multilingual_pending">Многоязычный статус пока закрыт</string>
     <string name="rank_maximum">Достигнут высший статус</string>
     <string-array name="progress_weekdays">
         <item>Пн</item><item>Вт</item><item>Ср</item><item>Чт</item><item>Пт</item><item>Сб</item><item>Вс</item>
     </string-array>
     <string-array name="learning_ranks">
-        <item>Читатель предисловия</item><item>Охотник за словами</item><item>Хранитель закладок</item>
-        <item>Знаток полей</item><item>Мастер оглавления</item><item>Редактор черновиков</item>
-        <item>Смотритель словаря</item><item>Профессор сносок</item><item>Академик лемм</item><item>Почётный лексикограф</item>
+        <item>Читатель предисловия</item>
+        <item>Охотник за словами</item>
+        <item>Подмастерье пера</item>
+        <item>Литературный сыщик</item>
+        <item>Мастер оглавления</item>
+        <item>Редактор черновиков</item>
+        <item>Смотритель словаря</item>
+        <item>Профессор сносок</item>
+        <item>Алхимик слова</item>
+        <item>Хранитель живого слова</item>
     </string-array>
     <string-array name="multilingual_ranks">
-        <item>Знакомый двух библиотек</item><item>Двусторонняя закладка</item><item>Собиратель диакритики</item>
-        <item>Экскурсовод по алфавитам</item><item>Переводчик на полях</item><item>Коллекционер созвучий</item>
-        <item>Редактор параллельных текстов</item><item>Дипломат словарей</item><item>Ректор языковых кафедр</item><item>Куратор Вавилонской библиотеки</item>
+        <item>Путешественник по страницам</item>
+        <item>Коллекционер алфавитов</item>
+        <item>Собиратель диакритики</item>
+        <item>Экскурсовод по алфавитам</item>
+        <item>Переводчик на полях</item>
+        <item>Картограф языков</item>
+        <item>Дирижёр языков</item>
+        <item>Дипломат словарей</item>
+        <item>Ректор языковых кафедр</item>
+        <item>Куратор Вавилонской библиотеки</item>
     </string-array>
     <string name="study_new_count">Учить новые слова · %1$d</string>
     <string name="study_add_sense">Учить значение %1$d</string>
@@ -170,8 +178,6 @@
     <string name="open_progress">Посмотреть прогресс</string>
     <string name="back">Назад</string>
     <string name="no_installed_dictionary">Словарная база не подключена</string>
-    <string name="forward_search">EN → RU</string>
-    <string name="reverse_search">RU → EN</string>
     <string name="dictionary_loading">Загрузка словаря…</string>
     <string name="dictionary_preparing">Подготавливаем словарный пакет…</string>
     <string name="dictionary_verifying">Проверяем словарный пакет…</string>

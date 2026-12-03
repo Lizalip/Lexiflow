@@ -1,0 +1,681 @@
+{
+  "schema_version": 1,
+  "mapping_policy": "Match current stable content IDs by language and semantic title after inspecting code; titles below are report descriptors, not canonical IDs. Shared thematic art is intentional; do not generate fake content or change existing IDs.",
+  "ranks": [
+    {
+      "index": 1,
+      "title": "Читатель предисловия",
+      "threshold": 0,
+      "resource": "lf_rank_01"
+    },
+    {
+      "index": 2,
+      "title": "Охотник за словами",
+      "threshold": 10,
+      "resource": "lf_rank_02"
+    },
+    {
+      "index": 3,
+      "title": "Подмастерье пера",
+      "threshold": 25,
+      "resource": "lf_rank_03"
+    },
+    {
+      "index": 4,
+      "title": "Литературный сыщик",
+      "threshold": 50,
+      "resource": "lf_rank_04"
+    },
+    {
+      "index": 5,
+      "title": "Мастер оглавления",
+      "threshold": 100,
+      "resource": "lf_rank_05"
+    },
+    {
+      "index": 6,
+      "title": "Редактор черновиков",
+      "threshold": 200,
+      "resource": "lf_rank_06"
+    },
+    {
+      "index": 7,
+      "title": "Смотритель словаря",
+      "threshold": 400,
+      "resource": "lf_rank_07"
+    },
+    {
+      "index": 8,
+      "title": "Профессор сносок",
+      "threshold": 800,
+      "resource": "lf_rank_08"
+    },
+    {
+      "index": 9,
+      "title": "Алхимик слова",
+      "threshold": 1600,
+      "resource": "lf_rank_09"
+    },
+    {
+      "index": 10,
+      "title": "Хранитель живого слова",
+      "threshold": 3200,
+      "resource": "lf_rank_10"
+    }
+  ],
+  "multilingual": [
+    {
+      "index": 1,
+      "title": "Путешественник по страницам",
+      "threshold": 5,
+      "resource": "lf_motif_balloon"
+    },
+    {
+      "index": 2,
+      "title": "Коллекционер алфавитов",
+      "threshold": 10,
+      "resource": "lf_motif_open_book"
+    },
+    {
+      "index": 3,
+      "title": "Собиратель диакритики",
+      "threshold": 25,
+      "resource": "lf_motif_telescope"
+    },
+    {
+      "index": 4,
+      "title": "Экскурсовод по алфавитам",
+      "threshold": 50,
+      "resource": "lf_motif_arch"
+    },
+    {
+      "index": 5,
+      "title": "Переводчик на полях",
+      "threshold": 100,
+      "resource": "lf_motif_study_book"
+    },
+    {
+      "index": 6,
+      "title": "Картограф языков",
+      "threshold": 200,
+      "resource": "lf_motif_compass"
+    },
+    {
+      "index": 7,
+      "title": "Дирижёр языков",
+      "threshold": 400,
+      "resource": "lf_motif_signpost"
+    },
+    {
+      "index": 8,
+      "title": "Дипломат словарей",
+      "threshold": 800,
+      "resource": "lf_motif_globe"
+    },
+    {
+      "index": 9,
+      "title": "Ректор языковых кафедр",
+      "threshold": 1200,
+      "resource": "lf_motif_lantern"
+    },
+    {
+      "index": 10,
+      "title": "Куратор Вавилонской библиотеки",
+      "threshold": 2000,
+      "resource": "lf_motif_moon_city"
+    }
+  ],
+  "articles": [
+    {
+      "language": "all",
+      "title_hint": "Распределение занятий",
+      "resource": "lf_art_calendar"
+    },
+    {
+      "language": "all",
+      "title_hint": "Интервальные повторения",
+      "resource": "lf_motif_hourglass"
+    },
+    {
+      "language": "all",
+      "title_hint": "Активное воспроизведение",
+      "resource": "lf_art_target"
+    },
+    {
+      "language": "all",
+      "title_hint": "Личный словарь",
+      "resource": "lf_motif_reading_room"
+    },
+    {
+      "language": "all",
+      "title_hint": "Устройство занятий",
+      "resource": "lf_art_notebook"
+    },
+    {
+      "language": "en",
+      "title_hint": "Порядок слов и вопросы",
+      "resource": "lf_motif_open_book"
+    },
+    {
+      "language": "en",
+      "title_hint": "Звуки, ударение и ритм",
+      "resource": "lf_motif_telescope"
+    },
+    {
+      "language": "en",
+      "title_hint": "Устойчивые сочетания",
+      "resource": "lf_art_gift_books"
+    },
+    {
+      "language": "de",
+      "title_hint": "Заглавная буква и часть речи",
+      "resource": "lf_art_ink_quill"
+    },
+    {
+      "language": "es",
+      "title_hint": "Ударение и знак над гласной",
+      "resource": "lf_motif_signpost"
+    },
+    {
+      "language": "fr",
+      "title_hint": "Знаки входят в написание",
+      "resource": "lf_art_magnifier"
+    },
+    {
+      "language": "it",
+      "title_hint": "Ударение на последнем слоге",
+      "resource": "lf_art_architecture"
+    }
+  ],
+  "collections": [
+    {
+      "language": "en",
+      "title_hint": "Повседневное общение",
+      "resource": "lf_motif_open_book"
+    },
+    {
+      "language": "en",
+      "title_hint": "Путешествия",
+      "resource": "lf_motif_balloon"
+    },
+    {
+      "language": "en",
+      "title_hint": "Университет и образование",
+      "resource": "lf_motif_lantern"
+    },
+    {
+      "language": "en",
+      "title_hint": "Работа",
+      "resource": "lf_motif_reading_room"
+    },
+    {
+      "language": "en",
+      "title_hint": "Технологии",
+      "resource": "lf_motif_telescope"
+    },
+    {
+      "language": "en",
+      "title_hint": "Еда и покупки",
+      "resource": "lf_motif_reading_room"
+    },
+    {
+      "language": "en",
+      "title_hint": "Полезные глаголы",
+      "resource": "lf_motif_study_book"
+    },
+    {
+      "language": "en",
+      "title_hint": "Эмоции",
+      "resource": "lf_motif_moon_city"
+    },
+    {
+      "language": "en",
+      "title_hint": "Город и транспорт",
+      "resource": "lf_motif_signpost"
+    },
+    {
+      "language": "de",
+      "title_hint": "Работа",
+      "resource": "lf_motif_reading_room"
+    },
+    {
+      "language": "de",
+      "title_hint": "Время и место",
+      "resource": "lf_motif_compass"
+    },
+    {
+      "language": "de",
+      "title_hint": "Полезные глаголы",
+      "resource": "lf_motif_study_book"
+    },
+    {
+      "language": "es",
+      "title_hint": "Время и место",
+      "resource": "lf_motif_compass"
+    },
+    {
+      "language": "es",
+      "title_hint": "Повседневное общение",
+      "resource": "lf_motif_open_book"
+    },
+    {
+      "language": "es",
+      "title_hint": "Общественная жизнь",
+      "resource": "lf_motif_arch"
+    },
+    {
+      "language": "fr",
+      "title_hint": "Слова для описания",
+      "resource": "lf_motif_journey"
+    },
+    {
+      "language": "fr",
+      "title_hint": "Общественная жизнь",
+      "resource": "lf_motif_arch"
+    },
+    {
+      "language": "it",
+      "title_hint": "Повседневное общение",
+      "resource": "lf_motif_open_book"
+    },
+    {
+      "language": "it",
+      "title_hint": "Свойства и понятия",
+      "resource": "lf_motif_study_book"
+    },
+    {
+      "language": "it",
+      "title_hint": "Люди и учреждения",
+      "resource": "lf_motif_globe"
+    }
+  ],
+  "learning": {
+    "new_words": "lf_art_notebook",
+    "review": "lf_art_calendar",
+    "by_collection": "lf_art_gift_books"
+  },
+  "premium": "lf_art_premium",
+  "empty_states": {
+    "dictionary": "lf_motif_open_book",
+    "collections": "lf_art_gift_books",
+    "learning": "lf_motif_study_book",
+    "assignments": "lf_motif_signpost"
+  },
+  "word_articles": [],
+  "resources": [
+    {
+      "resource": "lf_rank_01",
+      "file": "drawables/lf_rank_01.png",
+      "kind": "rank",
+      "width": 384,
+      "height": 384,
+      "alpha": true,
+      "source": "a_clean_illustrated_character_sheet_in_a_warm_wate.png",
+      "notes": "Extracted from approved rank sheet; no plaque, native artwork approx 300–350 px; normalized transparent canvas, not an independent high-res redraw.",
+      "sha256": "30d5f942af448b0720215e9fb3428fa80ac66a34f3183b52bef811cdb3e49b47"
+    },
+    {
+      "resource": "lf_rank_02",
+      "file": "drawables/lf_rank_02.png",
+      "kind": "rank",
+      "width": 384,
+      "height": 384,
+      "alpha": true,
+      "source": "a_clean_illustrated_character_sheet_in_a_warm_wate.png",
+      "notes": "Extracted from approved rank sheet; no plaque, native artwork approx 300–350 px; normalized transparent canvas, not an independent high-res redraw.",
+      "sha256": "523ba6f7254fb9e218a0fbc38099677ce37bdb4aa774916f829944fb80d007d0"
+    },
+    {
+      "resource": "lf_rank_03",
+      "file": "drawables/lf_rank_03.png",
+      "kind": "rank",
+      "width": 384,
+      "height": 384,
+      "alpha": true,
+      "source": "a_clean_illustrated_character_sheet_in_a_warm_wate.png",
+      "notes": "Extracted from approved rank sheet; no plaque, native artwork approx 300–350 px; normalized transparent canvas, not an independent high-res redraw.",
+      "sha256": "51bced845040e7bad0147bc6b9ff4e4e8e60bb1e7c6d67234cfdfd4535afa000"
+    },
+    {
+      "resource": "lf_rank_04",
+      "file": "drawables/lf_rank_04.png",
+      "kind": "rank",
+      "width": 384,
+      "height": 384,
+      "alpha": true,
+      "source": "a_clean_illustrated_character_sheet_in_a_warm_wate.png",
+      "notes": "Extracted from approved rank sheet; no plaque, native artwork approx 300–350 px; normalized transparent canvas, not an independent high-res redraw.",
+      "sha256": "a01aebebd2fd07a655a93322f94d1ed9cd8139e967e1eb525f417c57ac309dfc"
+    },
+    {
+      "resource": "lf_rank_05",
+      "file": "drawables/lf_rank_05.png",
+      "kind": "rank",
+      "width": 384,
+      "height": 384,
+      "alpha": true,
+      "source": "a_clean_illustrated_character_sheet_in_a_warm_wate.png",
+      "notes": "Extracted from approved rank sheet; no plaque, native artwork approx 300–350 px; normalized transparent canvas, not an independent high-res redraw.",
+      "sha256": "3e5ba0a1ca5d1e0e9f7590beb08144f1f1b6a9c953f1c55461af7da65d32bfe5"
+    },
+    {
+      "resource": "lf_rank_06",
+      "file": "drawables/lf_rank_06.png",
+      "kind": "rank",
+      "width": 384,
+      "height": 384,
+      "alpha": true,
+      "source": "a_clean_illustrated_character_sheet_in_a_warm_wate.png",
+      "notes": "Extracted from approved rank sheet; no plaque, native artwork approx 300–350 px; normalized transparent canvas, not an independent high-res redraw.",
+      "sha256": "03e17666ace31d2961fd329837677a9b7c9a112d2a5af314473480d4d0f67406"
+    },
+    {
+      "resource": "lf_rank_07",
+      "file": "drawables/lf_rank_07.png",
+      "kind": "rank",
+      "width": 384,
+      "height": 384,
+      "alpha": true,
+      "source": "a_clean_illustrated_character_sheet_in_a_warm_wate.png",
+      "notes": "Extracted from approved rank sheet; no plaque, native artwork approx 300–350 px; normalized transparent canvas, not an independent high-res redraw.",
+      "sha256": "d9e6889f4835baa767f5bc96fa731dd1b1a0c4b70bec5eed8ae9fd89c1f131d8"
+    },
+    {
+      "resource": "lf_rank_08",
+      "file": "drawables/lf_rank_08.png",
+      "kind": "rank",
+      "width": 384,
+      "height": 384,
+      "alpha": true,
+      "source": "a_clean_illustrated_character_sheet_in_a_warm_wate.png",
+      "notes": "Extracted from approved rank sheet; no plaque, native artwork approx 300–350 px; normalized transparent canvas, not an independent high-res redraw.",
+      "sha256": "11e3f56b702e8d673cf5741faec51c63e7cf86c02fb6cb60d44f288e957abc74"
+    },
+    {
+      "resource": "lf_rank_09",
+      "file": "drawables/lf_rank_09.png",
+      "kind": "rank",
+      "width": 384,
+      "height": 384,
+      "alpha": true,
+      "source": "a_clean_illustrated_character_sheet_in_a_warm_wate.png",
+      "notes": "Extracted from approved rank sheet; no plaque, native artwork approx 300–350 px; normalized transparent canvas, not an independent high-res redraw.",
+      "sha256": "7d0c2f4e13476c3214141a1705f638c9244ee3959129e8aad0d4259af7ac6a2f"
+    },
+    {
+      "resource": "lf_rank_10",
+      "file": "drawables/lf_rank_10.png",
+      "kind": "rank",
+      "width": 384,
+      "height": 384,
+      "alpha": true,
+      "source": "a_clean_illustrated_character_sheet_in_a_warm_wate.png",
+      "notes": "Extracted from approved rank sheet; no plaque, native artwork approx 300–350 px; normalized transparent canvas, not an independent high-res redraw.",
+      "sha256": "3f90912532a08252cffc258fcd99498ab9e73c82005e4240f1b196ac8c85a121"
+    },
+    {
+      "resource": "lf_motif_arch",
+      "file": "drawables/lf_motif_arch.png",
+      "kind": "motif",
+      "width": 148,
+      "height": 155,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "761bd63683ab8d186c145e0dfd10567fa2c8c1895c9e3700343fe091358f4a47"
+    },
+    {
+      "resource": "lf_motif_lantern",
+      "file": "drawables/lf_motif_lantern.png",
+      "kind": "motif",
+      "width": 139,
+      "height": 154,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "7ac1e16a1fa60522c6da257e5c58288aee95f042b101ac9622117197daccb020"
+    },
+    {
+      "resource": "lf_motif_compass",
+      "file": "drawables/lf_motif_compass.png",
+      "kind": "motif",
+      "width": 140,
+      "height": 154,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "4f4fbd1a579fde0a4176bd1796f6cc039871ce2006d77d60ecf86080a7cd3e71"
+    },
+    {
+      "resource": "lf_motif_balloon",
+      "file": "drawables/lf_motif_balloon.png",
+      "kind": "motif",
+      "width": 137,
+      "height": 158,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "e36d4c33acc468575e05733cc1746a948a64c06b883a000fe0d1f72334cabcf4"
+    },
+    {
+      "resource": "lf_motif_moon_city",
+      "file": "drawables/lf_motif_moon_city.png",
+      "kind": "motif",
+      "width": 144,
+      "height": 154,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "7de482f3ac31dbbfc0cb005d2daa31dc6c77aa5172b4d3fdd80cbcc41e0eaaf9"
+    },
+    {
+      "resource": "lf_motif_open_book",
+      "file": "drawables/lf_motif_open_book.png",
+      "kind": "motif",
+      "width": 164,
+      "height": 93,
+      "alpha": false,
+      "source": "a_detailed_promotional_asset_sheet_and_implementat.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "7d94128942f1c021b989560b774f11a633d7b80bfcdd0646741bf4bfbe440e10"
+    },
+    {
+      "resource": "lf_motif_journey",
+      "file": "drawables/lf_motif_journey.png",
+      "kind": "motif",
+      "width": 121,
+      "height": 93,
+      "alpha": false,
+      "source": "a_detailed_promotional_asset_sheet_and_implementat.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "7357d3429f6cdfd35e6354863d85cfa9ebe6334b2a0ec59b03f5300e165ec941"
+    },
+    {
+      "resource": "lf_motif_hourglass",
+      "file": "drawables/lf_motif_hourglass.png",
+      "kind": "motif",
+      "width": 122,
+      "height": 93,
+      "alpha": false,
+      "source": "a_detailed_promotional_asset_sheet_and_implementat.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "8fe6878e3f401e8983c0d987397263040575dca0edde4f6952880778211c0b7a"
+    },
+    {
+      "resource": "lf_motif_reading_room",
+      "file": "drawables/lf_motif_reading_room.png",
+      "kind": "motif",
+      "width": 125,
+      "height": 93,
+      "alpha": false,
+      "source": "a_detailed_promotional_asset_sheet_and_implementat.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "9190d8c4ec89e935b8823ad03ce50336e48a9c8f7aa0d95807fccff469b8ad51"
+    },
+    {
+      "resource": "lf_motif_globe",
+      "file": "drawables/lf_motif_globe.png",
+      "kind": "motif",
+      "width": 125,
+      "height": 93,
+      "alpha": false,
+      "source": "a_detailed_promotional_asset_sheet_and_implementat.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "f4157c9ab61bf6f896ea93b58b934c6fdc1e45c577eb363410533e7582a2d169"
+    },
+    {
+      "resource": "lf_motif_study_book",
+      "file": "drawables/lf_motif_study_book.png",
+      "kind": "motif",
+      "width": 118,
+      "height": 93,
+      "alpha": false,
+      "source": "a_detailed_promotional_asset_sheet_and_implementat.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "a8d7dada88d7a7cd66b384996e81a55c9c08d1206495a3d7b8579d5fba67bcbd"
+    },
+    {
+      "resource": "lf_motif_telescope",
+      "file": "drawables/lf_motif_telescope.png",
+      "kind": "motif",
+      "width": 124,
+      "height": 93,
+      "alpha": false,
+      "source": "a_detailed_promotional_asset_sheet_and_implementat.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "591a114d3076fb97241ba4d47da01dd806abba5b13fac15e87a4f6c02d3e080c"
+    },
+    {
+      "resource": "lf_motif_signpost",
+      "file": "drawables/lf_motif_signpost.png",
+      "kind": "motif",
+      "width": 115,
+      "height": 93,
+      "alpha": false,
+      "source": "a_detailed_promotional_asset_sheet_and_implementat.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "ce2576160ca6438f3dddd7702611412a972cfa3e182075740b4ed798da03a41a"
+    },
+    {
+      "resource": "lf_art_notebook",
+      "file": "drawables/lf_art_notebook.png",
+      "kind": "art",
+      "width": 156,
+      "height": 131,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "bec7554b095d7221966e7ddadbc305b1e07f1f25d9418503bf98af42a26d959a"
+    },
+    {
+      "resource": "lf_art_calendar",
+      "file": "drawables/lf_art_calendar.png",
+      "kind": "art",
+      "width": 142,
+      "height": 121,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "b50fc4a1a5e1a4f89452b913edd6f25b0e6f2e89ffb847cd076aeb0fcf0977ed"
+    },
+    {
+      "resource": "lf_art_target",
+      "file": "drawables/lf_art_target.png",
+      "kind": "art",
+      "width": 153,
+      "height": 128,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "53355ea9c006029288a234a7181aebda946aabc09041117feb183edf74e873fd"
+    },
+    {
+      "resource": "lf_art_premium",
+      "file": "drawables/lf_art_premium.png",
+      "kind": "art",
+      "width": 201,
+      "height": 115,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "14261746adbf2d2f59d97db1f34055335b35f9126d2ede9fe7fe27b6c51bc7c6"
+    },
+    {
+      "resource": "lf_art_gift_books",
+      "file": "drawables/lf_art_gift_books.png",
+      "kind": "art",
+      "width": 166,
+      "height": 108,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "95f190df2e1b3ed3025693a3e5ff40040df6b2e3dd923e8461982f310dd2a04e"
+    },
+    {
+      "resource": "lf_art_window_books",
+      "file": "drawables/lf_art_window_books.png",
+      "kind": "art",
+      "width": 188,
+      "height": 130,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "0abb4b788c8043085afef68345911d7f1555d4df7c9a62adea8a315257ae0027"
+    },
+    {
+      "resource": "lf_art_landscape",
+      "file": "drawables/lf_art_landscape.png",
+      "kind": "art",
+      "width": 172,
+      "height": 108,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "47783912b3858cbc7adca92931453627a9376a6653a3d980eb72683c0f7eb564"
+    },
+    {
+      "resource": "lf_art_ink_quill",
+      "file": "drawables/lf_art_ink_quill.png",
+      "kind": "art",
+      "width": 183,
+      "height": 85,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "143947f7980a747bc68c386e176b9cbc77014d14d73ecd50b98f47d47b7387ad"
+    },
+    {
+      "resource": "lf_art_architecture",
+      "file": "drawables/lf_art_architecture.png",
+      "kind": "art",
+      "width": 181,
+      "height": 74,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "9513ce65668c4b22c279432bed14bd9e9971398c48cd596c147078159845f1cb"
+    },
+    {
+      "resource": "lf_art_world_books",
+      "file": "drawables/lf_art_world_books.png",
+      "kind": "art",
+      "width": 180,
+      "height": 80,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "5ed9c9a96d0abffba6a9e668317af5f78a9c93700b6ebbefbc3ea77778744995"
+    },
+    {
+      "resource": "lf_art_magnifier",
+      "file": "drawables/lf_art_magnifier.png",
+      "kind": "art",
+      "width": 174,
+      "height": 76,
+      "alpha": false,
+      "source": "a_large_coherent_illustration_asset_sheet_ui_il.png",
+      "notes": " Native-size board crop; opaque paper background. Use clipped card/thumbnail, not a transparent sticker.",
+      "sha256": "9f88390fb5832665b86c7123b74eeb44036385e2c50d48f2c9dfaae453df4af1"
+    }
+  ]
+}

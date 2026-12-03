@@ -58,6 +58,16 @@ final class GuestAccount implements AutoCloseable {
         return account != null && account.premiumNow();
     }
 
+    boolean teacher() {
+        var account = state.getValue().account();
+        return account != null && "teacher".equals(account.role()) && account.premiumNow();
+    }
+
+    boolean student() {
+        var account = state.getValue().account();
+        return account != null && "student".equals(account.role());
+    }
+
     void refresh() {
         run(() -> {
             if (token == null) {
@@ -80,7 +90,8 @@ final class GuestAccount implements AutoCloseable {
                 token = session.token();
                 return snapshot(session.account());
             } catch (GuestApi.Rejected rejected) {
-                if (rejected.status == 401 || rejected.status == 422) return State.empty(R.string.guest_invalid_code);
+                if (rejected.status == 401 || rejected.status == 422) return State.empty(R.string.guest_code_rejected);
+                if (rejected.status == 429) return State.empty(R.string.guest_code_rate_limited);
                 throw rejected;
             }
         });

@@ -134,10 +134,25 @@ public final class MainActivity extends AppCompatActivity {
             if (view != null && view.status() == DictionaryRepository.Status.LOADING) renderDictionary();
         });
         model.personalView.observe(this, view -> renderPersonal());
+        model.demoAssignments.observe(this, assignments -> {
+            if (model.screen() == Screen.TEACHER) renderPersonal();
+        });
+        model.assignmentPreview.observe(this, preview -> {
+            if (preview == null) return;
+            model.assignmentPreview.setValue(null);
+            String[] words = preview.words().stream().map(word -> word.entry().spelling()+" · "
+                    + String.join(" · ",ArticleDisplay.translations(word.sense(),true)))
+                    .toArray(String[]::new);
+            new MaterialAlertDialogBuilder(this).setTitle(preview.title()).setItems(words,(dialog,which) -> {
+                var word = preview.words().get(which);
+                model.openAssignmentWord(word);
+                render();
+            }).setNegativeButton(android.R.string.cancel,null).show();
+        });
         var account = model.guestAccount();
         if (account != null) {
             account.state.observe(this, state -> {
-                if (model.screen() == Screen.PROFILE) renderPersonal();
+                if (model.screen() == Screen.PROFILE || model.screen() == Screen.TEACHER) renderPersonal();
             });
             account.invitation.observe(this, link -> {
                 if (link == null) return;
@@ -233,7 +248,7 @@ public final class MainActivity extends AppCompatActivity {
         findViewById(R.id.title).setVisibility(showTitle ? View.VISIBLE : View.GONE);
         findViewById(R.id.study_next).setVisibility(View.GONE);
         findViewById(R.id.screen_panel).setVisibility(screen == Screen.COLLECTIONS || screen == Screen.STUDY || screen == Screen.STUDY_PREP
-                || screen == Screen.REVIEW || screen == Screen.PROFILE || screen == Screen.CURATED
+                || screen == Screen.REVIEW || screen == Screen.PROFILE || screen == Screen.TEACHER || screen == Screen.CURATED
                 || screen == Screen.GUIDES ? View.GONE : View.VISIBLE);
         setTitle(screen == Screen.ENTRY ? R.string.app_name : screen.title);
         findViewById(R.id.pair).setVisibility(screen == Screen.SETTINGS ? View.VISIBLE : View.GONE);
@@ -795,6 +810,10 @@ public final class MainActivity extends AppCompatActivity {
             renderProfile(rows);
             return;
         }
+        if (screen == Screen.TEACHER) {
+            renderTeacher(rows);
+            return;
+        }
         if (screen == Screen.GUIDES) {
             renderGuides(rows);
             return;
@@ -993,6 +1012,7 @@ public final class MainActivity extends AppCompatActivity {
                     : model.studySettings().premium() ? R.string.demo_mode_student : R.string.demo_mode_free;
             addDetail(profile,getString(mode));
             addOutlineAction(profile,getString(R.string.demo_change_mode),this::chooseDemoEdition);
+            if (model.demoTeacher()) addOutlineAction(profile,getString(R.string.teacher_cabinet),() -> open(Screen.TEACHER));
         } else if (model.edition() == AppEdition.GUEST) {
             renderGuestProfile(rows);
         }
@@ -1028,15 +1048,16 @@ public final class MainActivity extends AppCompatActivity {
             addDetail(profile,account.name());
             addDetail(profile,getString("teacher".equals(account.role()) ? R.string.guest_teacher : R.string.guest_student));
             addDetail(profile,getString(account.premiumNow()
-                    ? (account.demoPayment() ? R.string.study_demo_premium : R.string.guest_premium)
-                    : R.string.study_free_mode));
+                    ? (account.demoPayment() ? R.string.guest_test_premium : R.string.guest_premium)
+                    : R.string.guest_account_free));
         }
         if (state.busy()) {
             addDetail(profile,getString(R.string.guest_request_in_progress));
             return;
         }
         if (guest.bot() != null) {
-            addOutlineAction(profile,getString(R.string.guest_open_telegram),() -> openGuestTelegram(guest.bot()));
+            addOutlineAction(profile,getString(account == null ? R.string.guest_register_telegram
+                    : R.string.guest_open_telegram),() -> openGuestTelegram(guest.bot()));
         }
         if (state.savedSession()) {
             addOutlineAction(profile,getString(R.string.guest_refresh),guest::refresh);
@@ -1046,7 +1067,8 @@ public final class MainActivity extends AppCompatActivity {
         } else {
             addAction(profile,getString(R.string.guest_enter_code),this::guestCodeDialog);
         }
-        if (account != null) renderGuestAssignments(rows,guest,state);
+        if (guest.teacher()) addOutlineAction(profile,getString(R.string.teacher_cabinet),() -> open(Screen.TEACHER));
+        if (guest.student()) renderGuestAssignments(rows,guest,state,false);
     }
 
     private void openGuestTelegram(String url) {
@@ -1082,16 +1104,43 @@ public final class MainActivity extends AppCompatActivity {
         dialog.show();
     }
 
-    private void renderGuestAssignments(LinearLayout rows,GuestAccount guest,GuestAccount.State state) {
-        boolean teacher = "teacher".equals(state.account().role());
-        if (teacher && !state.account().premiumNow()) return;
+    private void renderTeacher(LinearLayout rows) {
+        if (model.demoTeacher()) {
+            var student = new GuestApi.Link("demo",getString(R.string.demo_teacher_student));
+            var block = addBlock(rows,student.name());
+            addDetail(block,getString(R.string.demo_teacher_notice));
+            addOutlineAction(block,getString(R.string.guest_assign_collection),() -> chooseTeacherCollection(student));
+            if ("en".equals(model.studyLanguage())) {
+                addOutlineAction(block,getString(R.string.demo_teacher_starter),
+                        () -> model.assignDemoStarter(student,getString(R.string.collection_conversation)));
+            }
+            var assignments = model.demoAssignments.getValue();
+            if (assignments.isEmpty()) addDetail(block,getString(R.string.guest_no_assignments));
+            for (var assignment : assignments) renderAssignment(rows,assignment,true,true,null);
+            return;
+        }
+        var guest = model.guestAccount();
+        if (guest == null) return;
+        var state = guest.state.getValue();
+        if (state.message() != 0) addDetail(rows,getString(state.message()));
+        if (state.busy()) {
+            addDetail(rows,getString(R.string.guest_request_in_progress));
+            return;
+        }
+        addOutlineAction(rows,getString(R.string.guest_refresh),guest::refresh);
+        if (guest.teacher()) renderGuestAssignments(rows,guest,state,true);
+        else addDetail(rows,getString(R.string.guest_teacher_premium_required));
+    }
+
+    private void renderGuestAssignments(LinearLayout rows,GuestAccount guest,GuestAccount.State state,boolean teacher) {
         var lesson = addBlock(rows,getString(R.string.guest_assignments));
         if (!teacher && state.links().isEmpty()) {
             addOutlineAction(lesson,getString(R.string.guest_invite),guest::invite);
         }
+        if (teacher && state.links().isEmpty()) addDetail(lesson,getString(R.string.guest_no_students));
         for (var link : state.links()) {
             addDetail(lesson,link.name());
-            if (teacher) addOutlineAction(lesson,getString(R.string.guest_assign_collection),() -> chooseGuestCollection(link));
+            if (teacher) addOutlineAction(lesson,getString(R.string.guest_assign_collection),() -> chooseTeacherCollection(link));
             addTextAction(lesson,R.string.guest_revoke_link,() -> new MaterialAlertDialogBuilder(this)
                     .setMessage(R.string.guest_revoke_confirm).setNegativeButton(android.R.string.cancel,null)
                     .setPositiveButton(R.string.guest_revoke_link,(dialog,which) -> guest.revoke(link.id())).show());
@@ -1099,23 +1148,42 @@ public final class MainActivity extends AppCompatActivity {
         if (state.assignments().isEmpty()) addDetail(lesson,getString(R.string.guest_no_assignments));
         if (state.unavailable() > 0) addDetail(lesson,getString(R.string.guest_assignment_incompatible,state.unavailable()));
         for (var assignment : state.assignments()) {
-            var detail = addBlock(rows,assignment.title());
-            addDetail(detail,getString(R.string.guest_assignment_progress,assignment.mastered(),assignment.words().size()));
-            if (teacher) {
-                addTextAction(detail,R.string.guest_revoke_assignment,() -> new MaterialAlertDialogBuilder(this)
-                        .setMessage(R.string.guest_revoke_assignment_confirm)
-                        .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.guest_revoke_assignment,
-                                (dialog,which) -> guest.revokeAssignment(assignment.id())).show());
-            } else {
-                addOutlineAction(detail,getString(R.string.curated_copy),() -> model.copyAssignment(assignment));
-                addTextAction(detail,R.string.guest_sync_progress,() -> model.syncGuestAssignment(assignment));
-            }
+            String peer = state.links().stream().filter(link -> link.id().equals(assignment.linkId()))
+                    .map(GuestApi.Link::name).findFirst().orElse(null);
+            renderAssignment(rows,assignment,teacher,false,peer);
         }
     }
 
-    private void chooseGuestCollection(GuestApi.Link link) {
+    private void renderAssignment(LinearLayout rows,GuestApi.Assignment assignment,boolean teacher,boolean demo,String peer) {
+        var detail = addBlock(rows,assignment.title());
+        if (peer != null) addDetail(detail,getString(teacher ? R.string.guest_assignment_student
+                : R.string.guest_assignment_teacher,peer));
+        addDetail(detail,getString(R.string.guest_assignment_language,languageName(assignment.language())));
+        addDetail(detail,assignment.mastered() == null
+                ? getString(R.string.guest_assignment_pending,assignment.words().size())
+                : getString(R.string.guest_assignment_progress,assignment.mastered(),assignment.words().size()));
+        addOutlineAction(detail,getString(R.string.guest_assignment_words),() -> model.previewAssignment(assignment));
+        if (!teacher || demo) {
+            addOutlineAction(detail,getString(demo ? R.string.demo_teacher_practice : R.string.guest_assignment_practice),
+                    () -> model.practiceAssignment(assignment));
+            addTextAction(detail,demo ? R.string.demo_teacher_progress : R.string.guest_sync_progress,
+                    () -> model.syncAssignment(assignment));
+            if (!demo) addTextAction(detail,R.string.curated_copy,() -> model.copyAssignment(assignment));
+        }
+        if (teacher) {
+            addTextAction(detail,R.string.guest_revoke_assignment,() -> new MaterialAlertDialogBuilder(this)
+                    .setMessage(R.string.guest_revoke_assignment_confirm)
+                    .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.guest_revoke_assignment,
+                            (dialog,which) -> {
+                                if (demo) model.revokeDemoAssignment(assignment);
+                                else model.guestAccount().revokeAssignment(assignment.id());
+                            }).show());
+        }
+    }
+
+    private void chooseTeacherCollection(GuestApi.Link link) {
         var state = model.personalView.getValue();
-        if (state == null || state.screen() != Screen.PROFILE || state.collections().isEmpty()) {
+        if (state == null || state.screen() != Screen.TEACHER || state.collections().isEmpty()) {
             Toast.makeText(this,R.string.create_collection_first,Toast.LENGTH_SHORT).show();
             return;
         }
@@ -1125,7 +1193,7 @@ public final class MainActivity extends AppCompatActivity {
                         .setMessage(getString(R.string.guest_assign_confirm,names[which],link.name()))
                         .setNegativeButton(android.R.string.cancel,null)
                         .setPositiveButton(R.string.guest_assign_collection,
-                                (alert,option) -> model.createGuestAssignment(link,state.collections().get(which).id)).show())
+                                (alert,option) -> model.createAssignment(link,state.collections().get(which).id)).show())
                 .setNegativeButton(android.R.string.cancel,null).show();
     }
 

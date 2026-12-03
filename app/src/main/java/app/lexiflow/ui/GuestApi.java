@@ -22,7 +22,7 @@ final class GuestApi {
     record Link(String id,String name) {}
     record Word(String entry,String sense) {}
     record Assignment(String id,String title,String linkId,String packageHash,String language,
-                      List<Word> words,int mastered,long revision) {}
+                      List<Word> words,Integer mastered,long revision) {}
     record AssignmentDraft(String title,String linkId,String packageHash,String language,List<Word> words) {}
     record Dashboard(List<Link> links,List<Assignment> assignments) {}
 
@@ -118,7 +118,7 @@ final class GuestApi {
         return id;
     }
 
-    private static Assignment assignment(JSONObject row) throws JSONException {
+    static Assignment assignment(JSONObject row) throws JSONException {
         var words = new ArrayList<Word>();
         var items = row.getJSONArray("items");
         if (items.length()<1 || items.length()>500) throw new JSONException("Invalid assignment count");
@@ -127,12 +127,17 @@ final class GuestApi {
             words.add(new Word(word.getString("entry_id"),word.getString("sense_id")));
         }
         var progress = row.getJSONObject("progress");
-        int mastered = progress.getInt("mastered_count");
+        Integer mastered = progress.get("mastered_count") == JSONObject.NULL
+                ? null : progress.getInt("mastered_count");
         long revision = progress.getLong("revision");
-        if (progress.getInt("total") != words.size() || mastered<0 || mastered>words.size() || revision<0
+        if (!validProgress(mastered,progress.getInt("total"),words.size(),revision)
                 || new java.util.HashSet<>(words).size()!=words.size()) throw new JSONException("Invalid progress");
         return new Assignment(row.getString("id"),row.getString("title"),row.getString("link_id"),
                 row.getString("package_sha256"),row.getString("target_lang"),List.copyOf(words),mastered,revision);
+    }
+
+    static boolean validProgress(Integer mastered,int total,int assigned,long revision) {
+        return total == assigned && (mastered == null || mastered >= 0 && mastered <= assigned) && revision >= 0;
     }
 
     private static Account account(JSONObject object) throws JSONException {

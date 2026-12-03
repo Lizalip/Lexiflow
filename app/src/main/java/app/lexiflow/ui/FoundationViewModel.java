@@ -63,6 +63,9 @@ public final class FoundationViewModel extends ViewModel {
     final MutableLiveData<Integer> notice = new MutableLiveData<>();
     final MutableLiveData<Boolean> studyNavigation = new MutableLiveData<>();
     final MutableLiveData<Boolean> quizUpdated = new MutableLiveData<>();
+    final MutableLiveData<List<GuestApi.Assignment>> demoAssignments = new MutableLiveData<>(List.of());
+    record AssignmentPreview(String title,List<CuratedCollections.Word> words) {}
+    final MutableLiveData<AssignmentPreview> assignmentPreview = new MutableLiveData<>();
     private boolean grading;
     private boolean preparingStudy;
     private boolean recordingAnswer;
@@ -291,7 +294,7 @@ public final class FoundationViewModel extends ViewModel {
                 var snapshot = new PersonalView(target,collection,page,rowCount,savedCount,notesOnly,savedQuery,alphabetical,saved,
                         dictionary.sourceLanguages(entryIds),
                         target == Screen.VOCABULARY || target == Screen.COLLECTIONS || target == Screen.PROGRESS || target == Screen.REVIEW
-                                || target == Screen.PROFILE && guestAccount != null
+                                || target == Screen.TEACHER
                                 ? library.collections(language) : Collections.emptyList(),
                         target == Screen.REVIEW ? library.learningCounts(now,language) : null,
                         target == Screen.PROGRESS || target == Screen.PROFILE
@@ -853,24 +856,81 @@ public final class FoundationViewModel extends ViewModel {
         copySnapshot(name,app.lexiflow.data.StudyLanguages.DEFAULT,source.words(),Screen.CURATED);
     }
 
-    void copyAssignment(GuestApi.Assignment source) {
-        if (!source.language().equals(studyLanguage)) {
-            notice.setValue(R.string.language_assignment_scope);
-            return;
-        }
-        // Resolve IDs on the dictionary worker before creating editable personal data.
+    private boolean canPracticeAssignment(GuestApi.Assignment source) {
+        return demoTeacher() && demoAssignments.getValue().contains(source)
+                || guestAccount != null && guestAccount.student()
+                && guestAccount.state.getValue().assignments().contains(source);
+    }
+
+    void previewAssignment(GuestApi.Assignment source) {
+        Screen origin = screen();
         worker.execute(() -> {
             try {
                 var words = assignmentWords(source);
                 main.post(() -> {
-                    if (disposed || !guestAccount.state.getValue().assignments().contains(source)) return;
-                    if (!source.language().equals(studyLanguage)) return;
-                    if (words != null) copySnapshot(source.title(),source.language(),words,Screen.PROFILE);
+                    if (disposed || screen() != origin) return;
+                    if (!canPracticeAssignment(source) && !(guestAccount != null && guestAccount.teacher()
+                            && guestAccount.state.getValue().assignments().contains(source))) return;
+                    if (words != null) assignmentPreview.setValue(new AssignmentPreview(source.title(),words));
                     else notifyResult(R.string.guest_assignment_invalid);
                 });
             } catch (RuntimeException failure) {
                 notifyResult(R.string.guest_assignment_invalid);
             }
+        });
+    }
+
+    void openAssignmentWord(CuratedCollections.Word word) {
+        Screen origin = screen();
+        if (!selectLanguage(word.entry().language())) return;
+        if (screen() != origin) open(origin);
+        openSaved(word.entry().id(),word.sense().id());
+    }
+
+    void copyAssignment(GuestApi.Assignment source) {
+        if (guestAccount == null || !canPracticeAssignment(source)) return;
+        if (!studyLanguage.equals(source.language())) {
+            notice.setValue(R.string.language_assignment_scope);
+            return;
+        }
+        worker.execute(() -> {
+            try {
+                var words = assignmentWords(source);
+                main.post(() -> {
+                    if (disposed || !canPracticeAssignment(source)) return;
+                    if (words != null && studyLanguage.equals(source.language())) {
+                        copySnapshot(source.title(),source.language(),words,Screen.PROFILE);
+                    } else notifyResult(R.string.guest_assignment_invalid);
+                });
+            } catch (RuntimeException failure) {
+                notifyResult(R.string.guest_assignment_invalid);
+            }
+        });
+    }
+
+    void practiceAssignment(GuestApi.Assignment source) {
+        if (!canPracticeAssignment(source)) return;
+        Screen origin = screen();
+        if (!selectLanguage(source.language())) return;
+        if (screen() != origin) open(origin);
+        prepareQuiz((library,now) -> {
+            var words = assignmentWords(source);
+            if (words == null) return List.of();
+            return personal.runInTransaction(() -> {
+                var exercises = new java.util.ArrayList<PersonalDatabase.Exercise>();
+                for (var word : words) {
+                    var item = savedItem(word.entry(),word.sense());
+                    var exercise = library.quizExercise(library.learn(item,now,source.language()));
+                    if (exercise != null) {
+                        exercise.answer = item.answer;
+                        exercise.sourceAnswer = true;
+                        exercises.add(exercise);
+                    }
+                }
+                exercises.sort(java.util.Comparator.comparing((PersonalDatabase.Exercise row) -> row.studied)
+                        .thenComparingLong(row -> row.due));
+                return exercises.subList(0,Math.min(40,exercises.size()));
+            });
         });
     }
 
@@ -889,7 +949,9 @@ public final class FoundationViewModel extends ViewModel {
         return result;
     }
 
-    void createGuestAssignment(GuestApi.Link link,long collectionId) {
+    void createAssignment(GuestApi.Link link,long collectionId) {
+        boolean demo = demoTeacher();
+        if (!demo && (guestAccount == null || !guestAccount.teacher())) return;
         String language = studyLanguage;
         worker.execute(() -> {
             try {
@@ -899,22 +961,59 @@ public final class FoundationViewModel extends ViewModel {
                 var saved = library.collectionPage(collectionId,501,0);
                 var words = saved.stream().map(row -> new GuestApi.Word(row.entryId,row.senseId))
                         .collect(java.util.stream.Collectors.toList());
-                String hash = dictionary.corpusManifestSha256();
-                if (words.isEmpty() || words.size()>500 || catalog.name.length()>120 || hash == null
-                        || assignmentWords(new GuestApi.Assignment("",catalog.name,link.id(),hash,
-                        catalog.targetLang,words,0,0)) == null) {
-                    notifyResult(R.string.guest_assignment_invalid);
-                    return;
-                }
-                var draft = new GuestApi.AssignmentDraft(catalog.name,link.id(),hash,catalog.targetLang,words);
-                main.post(() -> { if (!disposed) guestAccount.assign(draft); });
+                publishAssignment(demo,link,catalog.name,catalog.targetLang,words);
             } catch (RuntimeException failure) {
                 notifyResult(R.string.guest_assignment_invalid);
             }
         });
     }
 
-    void syncGuestAssignment(GuestApi.Assignment source) {
+    void assignDemoStarter(GuestApi.Link link,String title) {
+        if (!demoTeacher() || !StudyLanguages.DEFAULT.equals(studyLanguage)) return;
+        worker.execute(() -> {
+            try {
+                dictionary.load();
+                var starter = CuratedCollections.load(dictionary).stream().findFirst().orElseThrow();
+                var words = starter.words().stream().map(word -> new GuestApi.Word(word.entry().id(),word.sense().id()))
+                        .collect(java.util.stream.Collectors.toList());
+                publishAssignment(true,link,title,StudyLanguages.DEFAULT,words);
+            } catch (RuntimeException failure) {
+                notifyResult(R.string.guest_assignment_invalid);
+            }
+        });
+    }
+
+    private void publishAssignment(boolean demo,GuestApi.Link link,String title,String language,List<GuestApi.Word> words) {
+        dictionary.load();
+        String hash = dictionary.corpusManifestSha256();
+        var assignment = new GuestApi.Assignment(java.util.UUID.randomUUID().toString(),title,link.id(),hash,
+                language,words,null,0);
+        if (words.isEmpty() || words.size()>500 || title.isBlank() || title.length()>120 || hash == null
+                || assignmentWords(assignment) == null) {
+            notifyResult(R.string.guest_assignment_invalid);
+            return;
+        }
+        main.post(() -> {
+            if (disposed) return;
+            if (demo && demoTeacher()) {
+                var updated = new java.util.ArrayList<>(demoAssignments.getValue());
+                updated.add(assignment);
+                demoAssignments.setValue(List.copyOf(updated));
+            } else if (!demo && guestAccount.teacher() && guestAccount.state.getValue().links().contains(link)) {
+                guestAccount.assign(new GuestApi.AssignmentDraft(title,link.id(),hash,language,words));
+            }
+        });
+    }
+
+    void revokeDemoAssignment(GuestApi.Assignment source) {
+        if (!demoTeacher()) return;
+        demoAssignments.setValue(demoAssignments.getValue().stream().filter(row -> !row.equals(source))
+                .collect(java.util.stream.Collectors.toList()));
+    }
+
+    void syncAssignment(GuestApi.Assignment source) {
+        if (!canPracticeAssignment(source)) return;
+        boolean demo = demoTeacher();
         worker.execute(() -> {
             try {
                 if (assignmentWords(source) == null) return;
@@ -926,7 +1025,14 @@ public final class FoundationViewModel extends ViewModel {
                     }
                     return learned;
                 });
-                main.post(() -> { if (!disposed) guestAccount.sync(source,count); });
+                main.post(() -> {
+                    if (disposed || !canPracticeAssignment(source)) return;
+                    if (demo) {
+                        demoAssignments.setValue(demoAssignments.getValue().stream().map(row -> row.equals(source)
+                                ? new GuestApi.Assignment(row.id(),row.title(),row.linkId(),row.packageHash(),row.language(),
+                                        row.words(),count,row.revision()+1) : row).collect(java.util.stream.Collectors.toList()));
+                    } else guestAccount.sync(source,count);
+                });
             } catch (RuntimeException failure) {
                 notifyResult(R.string.guest_request_error);
             }

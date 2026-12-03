@@ -25,7 +25,7 @@
     <string name="quiz_wrong_option">Неверный вариант — %1$s</string>
     <string name="quiz_instruction">%1$s · Выберите соответствие из словаря</string>
     <string name="quiz_personal_instruction">Выберите свой сохранённый перевод</string>
-    <string name="quiz_written_instruction">Напишите перевод на английском</string>
+    <string name="quiz_written_instruction">Напишите перевод · %1$s</string>
     <string name="quiz_letters_instruction">Восстановите написание целиком</string>
     <string name="quiz_context_choice_instruction">Выберите слово для пропуска</string>
     <string name="quiz_context_input_instruction">Введите слово для пропуска</string>
@@ -52,6 +52,9 @@
     <string name="study_type_letters">Пропущенные буквы</string>
     <string name="study_type_context">Слово в контексте</string>
     <string name="study_type_required">Выберите хотя бы один тип заданий.</string>
+    <string name="study_available_types">Доступные типы заданий</string>
+    <string name="study_no_selected_types">Сохранённые типы недоступны для этих слов. Откройте настройки занятия и выберите доступный тип.</string>
+    <string name="study_tier_summary">Free включает словарь, подборки, статистику и до 20 заданий. Premium позволяет выбирать типы и длину занятия.</string>
     <string name="search_no_match_help">Проверьте написание или введите начало слова.</string>
     <string name="article_usage">Примеры употребления</string>
     <string name="article_more_examples">Ещё примеры</string>

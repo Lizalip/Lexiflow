@@ -423,9 +423,8 @@ public final class MainActivity extends AppCompatActivity {
             if (!model.searchHistory().isEmpty()) addTextAction(guide,R.string.search_history,this::showSearchHistory);
         }
         var local = model.homeCollections.getValue();
-        var topics = model.curatedCollections.getValue();
         var collections = local == null ? java.util.List.<PersonalDatabase.Collection>of() : local;
-        var builtIn = topics == null || !englishStudy() ? java.util.List.<CuratedCollections.Collection>of() : topics;
+        var builtIn = currentCuratedTopics();
         boolean hasPreview = show && (!collections.isEmpty() || !builtIn.isEmpty());
         rows.setVisibility(hasPreview ? View.VISIBLE : View.GONE);
         if (!hasPreview) return;
@@ -441,7 +440,12 @@ public final class MainActivity extends AppCompatActivity {
         for (int i=0;i<Math.min(3-collections.size(),builtIn.size());i++) addCuratedRow(rows,builtIn.get(i));
     }
 
-    private boolean englishStudy() { return "en".equals(model.studyLanguage()); }
+    private java.util.List<CuratedCollections.Collection> currentCuratedTopics() {
+        var topics = model.curatedCollections.getValue();
+        return topics == null ? java.util.List.of() : topics.stream()
+                .filter(topic -> topic.language().equals(model.studyLanguage()))
+                .collect(java.util.stream.Collectors.toList());
+    }
 
     private void showSearchHistory() {
         var history = model.searchHistory();
@@ -863,8 +867,8 @@ public final class MainActivity extends AppCompatActivity {
                         navigationRow(rows,R.drawable.ic_folder,collection.name,getString(R.string.collection_words,count),
                                 false,() -> { model.selectCollection(collection.id); renderPersonal(); });
                     }
-                    var topics = model.curatedCollections.getValue();
-                    if (topics != null && !topics.isEmpty() && englishStudy()) {
+                    var topics = currentCuratedTopics();
+                    if (!topics.isEmpty()) {
                         addSectionHeading(rows,getString(R.string.curated_collections));
                         for (var topic : topics) addCuratedRow(rows,topic);
                     }
@@ -901,15 +905,16 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void renderCurated(LinearLayout rows) {
-        var topics = model.curatedCollections.getValue();
-        if (topics == null) return;
-        var selected = topics.stream().filter(topic -> topic.title() == model.curatedTopic()).findFirst().orElse(null);
+        if (model.curatedCollections.getValue() == null) return;
+        var selected = currentCuratedTopics().stream().filter(topic -> topic.title() == model.curatedTopic())
+                .findFirst().orElse(null);
         if (selected == null) {
             addDetail(rows,getString(R.string.curated_unavailable));
             return;
         }
         ((TextView)findViewById(R.id.title)).setText(selected.title());
-        addAction(rows,getString(R.string.curated_copy),() -> model.copyCurated(selected,getString(selected.title())));
+        addAction(rows,getString(R.string.curated_practice),() -> model.practiceCurated(selected));
+        addOutlineAction(rows,getString(R.string.curated_copy),() -> model.copyCurated(selected,getString(selected.title())));
         for (var word : selected.words()) {
             wordRow(rows,word.entry().spelling(),String.join(", ",ArticleDisplay.translations(word.sense(),true)),
                     word.entry().language(),() -> {
@@ -1011,6 +1016,7 @@ public final class MainActivity extends AppCompatActivity {
             int mode = model.demoTeacher() ? R.string.demo_mode_teacher
                     : model.studySettings().premium() ? R.string.demo_mode_student : R.string.demo_mode_free;
             addDetail(profile,getString(mode));
+            addDetail(profile,getString(R.string.study_tier_summary));
             addOutlineAction(profile,getString(R.string.demo_change_mode),this::chooseDemoEdition);
             if (model.demoTeacher()) addOutlineAction(profile,getString(R.string.teacher_cabinet),() -> open(Screen.TEACHER));
         } else if (model.edition() == AppEdition.GUEST) {
@@ -1039,6 +1045,7 @@ public final class MainActivity extends AppCompatActivity {
         var account = state.account();
         var profile = addBlock(rows,getString(account == null ? R.string.guest_edition_title : R.string.guest_account));
         if (account == null) addDetail(profile,getString(R.string.guest_edition_description));
+        addDetail(profile,getString(R.string.study_tier_summary));
         if (!guest.configured()) {
             addDetail(profile,getString(R.string.guest_unconfigured));
             return;
@@ -1527,6 +1534,10 @@ public final class MainActivity extends AppCompatActivity {
 
     private void renderPreparation(LinearLayout rows) {
         var settings = model.studySettings();
+        if (model.preparingStudy()) {
+            addDetail(rows,getString(R.string.study_loading_body));
+            return;
+        }
         if (model.studyDemo()) {
             addDetail(rows,getString(settings.premium() ? R.string.study_demo_premium : R.string.study_free_mode));
             addTextAction(rows,R.string.study_demo_settings,this::studyDemoSettings);
@@ -1534,13 +1545,12 @@ public final class MainActivity extends AppCompatActivity {
             addTextAction(rows,R.string.quiz_select_length,this::chooseStudyLength);
             addTextAction(rows,R.string.study_enabled_types,this::chooseStudyTypes);
         }
-        if (model.preparingStudy()) {
-            addDetail(rows,getString(R.string.study_loading_body));
-            return;
-        }
         var draft = model.preparedQuiz();
         if (draft == null || draft.finished()) {
             addDetail(rows,getString(R.string.quiz_none_available));
+            if (settings.premium() && (settings.categories() & model.preparationTypes()) == 0) {
+                addDetail(rows,getString(R.string.study_no_selected_types));
+            }
             return;
         }
         addDetail(rows,getString(R.string.study_prepared,draft.total(),draft.newWords(),draft.wordsToReview()));
@@ -1600,15 +1610,22 @@ public final class MainActivity extends AppCompatActivity {
     private void chooseStudyTypes() {
         var settings = model.studySettings();
         int[] names = {R.string.study_type_choice,R.string.study_type_written,R.string.study_type_letters,R.string.study_type_context};
-        String[] labels = java.util.Arrays.stream(names).mapToObj(this::getString).toArray(String[]::new);
-        boolean[] checked = new boolean[names.length];
-        for (int i=0;i<checked.length;i++) checked[i] = (settings.categories() & (1<<i)) != 0;
-        var dialog = new MaterialAlertDialogBuilder(this).setTitle(R.string.study_enabled_types)
+        int available = model.preparationTypes();
+        int[] bits = java.util.stream.IntStream.range(0,names.length)
+                .filter(index -> (available & (1<<index)) != 0).toArray();
+        String[] labels = java.util.Arrays.stream(bits).mapToObj(index -> getString(names[index])).toArray(String[]::new);
+        boolean[] checked = new boolean[bits.length];
+        for (int i=0;i<checked.length;i++) checked[i] = (settings.categories() & (1<<bits[i])) != 0;
+        var picker = new MaterialAlertDialogBuilder(this).setTitle(R.string.study_enabled_types);
+        if (available != StudySettings.ALL) {
+            picker.setTitle(R.string.study_available_types);
+        }
+        var dialog = picker
                 .setMultiChoiceItems(labels,checked,(ignored,which,value) -> checked[which] = value)
                 .setPositiveButton(R.string.save,null).setNegativeButton(android.R.string.cancel,null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(view -> {
             int mask = 0;
-            for (int i=0;i<checked.length;i++) if (checked[i]) mask |= 1<<i;
+            for (int i=0;i<checked.length;i++) if (checked[i]) mask |= 1<<bits[i];
             if (mask == 0) {
                 Toast.makeText(this,R.string.study_type_required,Toast.LENGTH_SHORT).show();
                 return;
@@ -1643,10 +1660,9 @@ public final class MainActivity extends AppCompatActivity {
         addSectionHeading(rows,getString(R.string.review));
         String instruction = switch (question.kind()) {
             case CHOICE -> !question.word().sourceAnswer() ? getString(R.string.quiz_personal_instruction)
-                    : getString(R.string.quiz_instruction,getString(
-                    question.direction() == app.lexiflow.data.MasteryState.Direction.FOREIGN_TO_RU
-                            ? R.string.forward_search : R.string.reverse_search));
-            case WRITTEN_TRANSLATION -> getString(R.string.quiz_written_instruction);
+                    : getString(R.string.quiz_instruction,searchDirection(
+                    question.direction() == app.lexiflow.data.MasteryState.Direction.RU_TO_FOREIGN));
+            case WRITTEN_TRANSLATION -> getString(R.string.quiz_written_instruction,languageName(model.studyLanguage()));
             case MISSING_LETTERS -> getString(R.string.quiz_letters_instruction);
             case CONTEXT_CHOICE -> getString(R.string.quiz_context_choice_instruction);
             case CONTEXT_INPUT -> getString(R.string.quiz_context_input_instruction);

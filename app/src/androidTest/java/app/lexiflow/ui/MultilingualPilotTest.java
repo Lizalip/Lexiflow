@@ -33,6 +33,43 @@ import static org.junit.Assume.assumeTrue;
 
 @RunWith(AndroidJUnit4.class)
 public class MultilingualPilotTest {
+    @Test public void curatedCollectionsResolveAndPrepareInEachLanguage() {
+        var target = editionContext();
+        var dictionary = load(target);
+        var db = Room.inMemoryDatabaseBuilder(target,PersonalDatabase.class).build();
+        try {
+            assertPilot(dictionary);
+            var topics = CuratedCollections.load(dictionary);
+            Map<String,Integer> counts = Map.of("en",9,"de",3,"es",3,"fr",2,"it",3);
+            assertEquals(20,topics.size());
+            for (String language : counts.keySet()) {
+                var scoped = topics.stream().filter(topic -> language.equals(topic.language()))
+                        .collect(java.util.stream.Collectors.toList());
+                assertEquals(counts.get(language).intValue(),scoped.size());
+                for (var topic : scoped) {
+                    assertTrue(topic.words().size() >= ("en".equals(language) ? 3 : 5));
+                    var exercises = new java.util.ArrayList<PersonalDatabase.Exercise>();
+                    for (var word : topic.words()) {
+                        assertEquals(language,word.entry().language());
+                        assertFalse(word.sense().attribution().isEmpty());
+                        var item = new PersonalDatabase.Saved();
+                        item.entryId = word.entry().id();
+                        item.senseId = word.sense().id();
+                        item.spelling = word.entry().spelling();
+                        item.answer = String.join(" · ",ArticleDisplay.translations(word.sense(),true));
+                        exercises.add(db.library().quizExercise(db.library().learn(item,1,language)));
+                    }
+                    var quiz = QuizFactory.create(dictionary,exercises,StudySettings.FREE,Map.of(),new Random(24));
+                    assertNotNull(quiz.question());
+                    assertEquals(language,quiz.question().word().language());
+                }
+            }
+        } finally {
+            db.close();
+            dictionary.close();
+        }
+    }
+
     private record Sample(String language, String query, String spelling, String translation,
                           String pos, String senseId) {}
 

@@ -1,0 +1,61 @@
+"""Verify the checked-in collection IDs against the immutable P3D1 package."""
+import argparse
+from collections import Counter
+from hashlib import file_digest
+import json
+from pathlib import Path
+import re
+import sqlite3
+from xml.etree import ElementTree
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PIN = '44edcacb53eee7646ef86f84787157d6f5a34c69eb669c892e718e6a5bdcdfa4'
+EXPECTED = {'en': 9, 'de': 3, 'es': 3, 'fr': 2, 'it': 3}
+TOPIC = re.compile(r'new Topic\((?:"([a-z]+)",)?R\.string\.(\w+),R\.drawable\.\w+,([^)]*)\)')
+
+
+def verify(pair):
+    with (pair / 'manifest.json').open('rb') as stream:
+        if file_digest(stream, 'sha256').hexdigest() != PIN:
+            raise ValueError('Expected the pinned P3D1 manifest')
+        stream.seek(0)
+        manifest = json.load(stream)
+    with (pair / 'dictionary.sqlite').open('rb') as stream:
+        if file_digest(stream, 'sha256').hexdigest() != manifest['database_sha256']:
+            raise ValueError('SQLite differs from the accepted package')
+    allowed = {lang: set(record['sense_ids'])
+               for lang, record in manifest['multilingual_admission']['languages'].items()}
+    source = (ROOT / 'app/src/main/java/app/lexiflow/ui/CuratedCollections.java').read_text(encoding='utf-8')
+    strings = ElementTree.parse(ROOT / 'app/src/main/res/values/learning_guides.xml').getroot()
+    titles = {row.attrib['name']: row.text for row in strings}
+    topics = TOPIC.findall(source)
+    if len(topics) != source.count('new Topic(') or Counter(lang or 'en' for lang, _, _ in topics) != EXPECTED:
+        raise ValueError('The collection inventory differs from the expected catalog')
+    seen = set()
+    with sqlite3.connect((pair / 'dictionary.sqlite').resolve().as_uri() + '?mode=ro', uri=True) as db:
+        for language, title, references in topics:
+            language = language or 'en'
+            pairs = re.findall(r'"([a-f0-9-]{36})/([a-f0-9-]{36})"', references)
+            if ((language, title) in seen or len(pairs) != len(set(pairs))
+                    or len(pairs) != references.count('"') // 2 or len(pairs) < (3 if language == 'en' else 5)):
+                raise ValueError(f'Invalid topic {language}/{title}')
+            seen.add((language, title))
+            spellings = []
+            for entry, sense in pairs:
+                row = db.execute(
+                    """SELECT e.spelling FROM entry e JOIN sense s ON s.entry_id=e.id
+                       WHERE e.id=? AND s.id=? AND e.language=? AND EXISTS
+                       (SELECT 1 FROM translation t WHERE t.sense_id=s.id AND t.language='ru'
+                        AND length(trim(t.wording))>0 AND t.attribution_id IS NOT NULL)""",
+                    (entry, sense, language)).fetchone()
+                if row is None or (language != 'en' and sense not in allowed[language]):
+                    raise ValueError(f'Invalid or unapproved reference {language}/{entry}/{sense}')
+                spellings.append(row[0])
+            print(f'{language.upper()} · {titles[title]} · {len(pairs)} · {", ".join(spellings)}')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('pair', type=Path)
+    verify(parser.parse_args().pair)

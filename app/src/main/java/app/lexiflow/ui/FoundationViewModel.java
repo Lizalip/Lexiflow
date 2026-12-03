@@ -79,6 +79,7 @@ public final class FoundationViewModel extends ViewModel {
     private Screen preparationOrigin;
     private QuizSession preparedQuiz;
     private StudySettings preparationSettings;
+    private int preparationTypes = StudySettings.BASE_TYPES;
     private String preparationLanguage = StudyLanguages.DEFAULT;
     private String studyLanguage = StudyLanguages.DEFAULT;
     private BiFunction<PersonalDatabase.Library,Long,List<PersonalDatabase.Exercise>> preparationLookup;
@@ -439,17 +440,26 @@ public final class FoundationViewModel extends ViewModel {
         preparationSettings = settings;
         int generation = ++preparationGeneration;
         preparedQuiz = null;
+        preparationTypes = StudySettings.BASE_TYPES;
         preparingStudy = true;
         worker.execute(() -> {
             try {
                 dictionary.load();
                 var eligible = lookup.apply(personal.library(),System.currentTimeMillis());
-                // The accepted package has no reviewed R05 cues or marked context spans.
                 var reviewed = ReviewedCueCatalog.load(assets,dictionary);
+                int types = StudySettings.BASE_TYPES;
+                for (var card : eligible) {
+                    var cue = card.sourceAnswer ? reviewed.get(card.senseId) : null;
+                    if (cue == null) continue;
+                    if (cue.written()) types |= StudySettings.Category.WRITTEN.bit();
+                    if (!cue.example().isEmpty()) types |= StudySettings.Category.CONTEXT.bit();
+                }
+                int availableTypes = types;
                 var draft = QuizFactory.create(dictionary,eligible,settings,reviewed,new java.util.Random());
                 main.post(() -> {
                     if (disposed || generation != preparationGeneration) return;
                     preparingStudy = false;
+                    preparationTypes = availableTypes;
                     preparedQuiz = draft;
                     quizUpdated.setValue(true);
                 });
@@ -466,6 +476,7 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     QuizSession preparedQuiz() { return preparedQuiz; }
+    int preparationTypes() { return preparationTypes; }
     boolean preparingStudy() { return preparingStudy || startingStudy; }
     boolean studyDemo() { return studyDemo; }
     AppEdition edition() { return edition; }
@@ -853,7 +864,12 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     void copyCurated(CuratedCollections.Collection source,String name) {
-        copySnapshot(name,app.lexiflow.data.StudyLanguages.DEFAULT,source.words(),Screen.CURATED);
+        copySnapshot(name,source.language(),source.words(),Screen.CURATED);
+    }
+
+    void practiceCurated(CuratedCollections.Collection source) {
+        if (screen() != Screen.CURATED || !studyLanguage.equals(source.language())) return;
+        prepareQuiz((library,now) -> practiceWords(library,now,source.language(),source.words()));
     }
 
     private boolean canPracticeAssignment(GuestApi.Assignment source) {
@@ -915,22 +931,26 @@ public final class FoundationViewModel extends ViewModel {
         if (screen() != origin) open(origin);
         prepareQuiz((library,now) -> {
             var words = assignmentWords(source);
-            if (words == null) return List.of();
-            return personal.runInTransaction(() -> {
-                var exercises = new java.util.ArrayList<PersonalDatabase.Exercise>();
-                for (var word : words) {
-                    var item = savedItem(word.entry(),word.sense());
-                    var exercise = library.quizExercise(library.learn(item,now,source.language()));
-                    if (exercise != null) {
-                        exercise.answer = item.answer;
-                        exercise.sourceAnswer = true;
-                        exercises.add(exercise);
-                    }
+            return words == null ? List.of() : practiceWords(library,now,source.language(),words);
+        });
+    }
+
+    private List<PersonalDatabase.Exercise> practiceWords(PersonalDatabase.Library library,long now,
+            String language,List<CuratedCollections.Word> words) {
+        return personal.runInTransaction(() -> {
+            var exercises = new java.util.ArrayList<PersonalDatabase.Exercise>();
+            for (var word : words) {
+                var item = savedItem(word.entry(),word.sense());
+                var exercise = library.quizExercise(library.learn(item,now,language));
+                if (exercise != null) {
+                    exercise.answer = item.answer;
+                    exercise.sourceAnswer = true;
+                    exercises.add(exercise);
                 }
-                exercises.sort(java.util.Comparator.comparing((PersonalDatabase.Exercise row) -> row.studied)
-                        .thenComparingLong(row -> row.due));
-                return exercises.subList(0,Math.min(40,exercises.size()));
-            });
+            }
+            exercises.sort(java.util.Comparator.comparing((PersonalDatabase.Exercise row) -> row.studied)
+                    .thenComparingLong(row -> row.due));
+            return exercises.subList(0,Math.min(40,exercises.size()));
         });
     }
 
@@ -973,7 +993,9 @@ public final class FoundationViewModel extends ViewModel {
         worker.execute(() -> {
             try {
                 dictionary.load();
-                var starter = CuratedCollections.load(dictionary).stream().findFirst().orElseThrow();
+                var starter = CuratedCollections.load(dictionary).stream()
+                        .filter(topic -> topic.language().equals(StudyLanguages.DEFAULT))
+                        .filter(topic -> topic.title() == R.string.collection_conversation).findFirst().orElseThrow();
                 var words = starter.words().stream().map(word -> new GuestApi.Word(word.entry().id(),word.sense().id()))
                         .collect(java.util.stream.Collectors.toList());
                 publishAssignment(true,link,title,StudyLanguages.DEFAULT,words);
@@ -1040,7 +1062,7 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     private void copySnapshot(String name,String language,List<CuratedCollections.Word> words,Screen sourceScreen) {
-        if (copyingCurated || screen() != sourceScreen) return;
+        if (copyingCurated || screen() != sourceScreen || !studyLanguage.equals(language)) return;
         copyingCurated = true;
         worker.execute(() -> {
             try {
@@ -1059,11 +1081,8 @@ public final class FoundationViewModel extends ViewModel {
                     long now = System.currentTimeMillis();
                     for (var word : words) {
                         var item = savedItem(word.entry(),word.sense());
+                        library.learn(item,now,language);
                         long savedId = library.savedId(item.entryId,item.senseId);
-                        if (savedId <= 0) {
-                            library.learn(item,now,language);
-                            savedId = library.savedId(item.entryId,item.senseId);
-                        }
                         var membership = new PersonalDatabase.Member();
                         membership.collectionId = collectionId;
                         membership.savedId = savedId;
@@ -1073,7 +1092,7 @@ public final class FoundationViewModel extends ViewModel {
                 });
                 main.post(() -> {
                     copyingCurated = false;
-                    if (disposed || screen() != sourceScreen) return;
+                    if (disposed || screen() != sourceScreen || !studyLanguage.equals(language)) return;
                     setCollection(id);
                     if (sourceScreen == Screen.PROFILE) open(Screen.COLLECTIONS);
                     else show(Screen.COLLECTIONS);

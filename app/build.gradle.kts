@@ -5,6 +5,11 @@ val researchProfile = providers.gradleProperty("lexiflow.research").orNull == "t
 val researchCheck = providers.gradleProperty("lexiflow.researchCheck").orNull == "true"
 val researchDictionary = providers.gradleProperty("lexiflow.researchDictionary").orNull
 val stage2Edition = providers.gradleProperty("lexiflow.stage2Edition").orNull
+val guestApiOrigin = providers.gradleProperty("lexiflow.guestApiOrigin").getOrElse("unconfigured")
+val guestUsbTrust = providers.gradleProperty("lexiflow.guestUsbTrust").orNull == "true"
+require(!guestUsbTrust || (stage2Edition == "guest" && guestApiOrigin == "https://localhost:8443")) {
+    "USB trust is only available to the Guest research build on https://localhost:8443"
+}
 val languageFixture = providers.gradleProperty("lexiflow.languageFixture").orNull == "true"
 val multilingualPin = providers.gradleProperty("lexiflow.multilingualManifestSha256").orNull
 require(!languageFixture || (researchProfile && researchCheck && multilingualPin != null)) {
@@ -49,6 +54,7 @@ if (isolatedRuntimeCheck) {
 } else if (researchProfile) {
     val output = when {
         languageFixture -> "stage2-p3c2-languagecheck-build"
+        guestUsbTrust -> "stage2-guest-usb-build"
         multilingualPin != null -> "stage2-${stage2Edition ?: "research"}-multilingual-build"
         else -> when (stage2Edition) {
             "demo", "guest" -> "stage2-$stage2Edition-build"
@@ -85,10 +91,15 @@ android {
     val debug = sourceSets.getByName("debug")
     if (stage2Edition == "guest") {
         debug.manifest.srcFile("src/stage2Guest/AndroidManifest.xml")
-        val api = providers.gradleProperty("lexiflow.guestApiOrigin").getOrElse("unconfigured")
         val bot = providers.gradleProperty("lexiflow.guestBotUsername").getOrElse("unconfigured")
+        val trust = if (guestUsbTrust) {
+            val resources = rootProject.file(".gradle/rc-live/res")
+            require(resources.resolve("raw/guest_usb_ca.pem").isFile) { "Prepare the local Guest USB CA first" }
+            debug.res.srcDirs(resources, "src/stage2GuestUsb/res")
+            "@xml/guest_usb_tls"
+        } else "@null"
         buildTypes.getByName("debug").manifestPlaceholders.putAll(mapOf(
-            "guestApiOrigin" to api, "guestBotUsername" to bot
+            "guestApiOrigin" to guestApiOrigin, "guestBotUsername" to bot, "guestNetworkSecurityConfig" to trust
         ))
     }
     if (researchProfile) {

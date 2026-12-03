@@ -64,13 +64,17 @@ async def poll(service, name, token):
             raise RuntimeError('Test bot authorization or Telegram connectivity failed') from error
         if (identity.username or '').lower() != name.lower():
             raise ValueError('BOT_USERNAME does not match the test bot')
+        print('Telegram bot identity verified. Polling enabled.', flush=True)
         await dispatcher.start_polling(bot, allowed_updates=dispatcher.resolve_used_update_types())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('api')
+    api = commands.add_parser('api')
+    api.add_argument('--port', type=int, default=8765)
+    api.add_argument('--tls-cert', type=Path)
+    api.add_argument('--tls-key', type=Path)
     commands.add_parser('bot')
     grant = commands.add_parser('grant')
     grant.add_argument('account_id')
@@ -85,7 +89,10 @@ def main():
         if args.command == 'api':
             import uvicorn
             from lexiflow_server.api import create_app
-            uvicorn.run(create_app(service), host='127.0.0.1', port=8765, access_log=False)
+            if bool(args.tls_cert) != bool(args.tls_key):
+                raise ValueError('Supply both --tls-cert and --tls-key')
+            uvicorn.run(create_app(service), host='127.0.0.1', port=args.port, access_log=False,
+                        ssl_certfile=args.tls_cert, ssl_keyfile=args.tls_key)
         elif args.command == 'bot':
             if not token:
                 raise ValueError('Set BOT_TOKEN locally in telegram_bot/.env')

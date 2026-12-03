@@ -42,6 +42,7 @@ research/data/interim/
 /artifacts/stage2-p3d1/
 /artifacts/stage2-marathon2/
 /artifacts/stage2-marathon3/
+/artifacts/stage2-guest-usb/
 local.properties
 .idea/
 *.iml

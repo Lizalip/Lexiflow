@@ -1,5 +1,46 @@
 # Stage 2 · Telegram, Premium и кабинет преподавателя
 
+## Настроенный внутренний Guest по USB
+
+Используется ранее настроенный локальный `telegram_bot/.env`. Файл игнорируется Git и отсутствует в индексе. Сервисы используют указанную в нём отдельную тестовую SQLite. Публичный тестовый хост для этой сборки не нужен. API слушает только `127.0.0.1:8443`, а телефон подключается к `https://localhost:8443` по ADB reverse.
+
+Скрипт подготовки выпускает пару для TLS и отдельный публичный сертификат CA. Закрытый ключ CA удаляется после выпуска, закрытый ключ сервера остаётся в игнорируемом `.gradle/rc-live/tls`. В сборку входит только публичный CA. Он используется только для точного имени `localhost`. Проверки цепочки и имени хоста включены, системное хранилище доверия не меняется.
+
+Команды для повторного запуска после остановки процессов выполняются из корня проекта в отдельных терминалах.
+
+```powershell
+./scripts/prepare-stage2-usb-tls.ps1
+$py = './telegram_bot/.venv/Scripts/python.exe'
+& $py scripts/stage2_r07.py api --port 8443 --tls-cert .gradle/rc-live/tls/localhost.crt --tls-key .gradle/rc-live/tls/localhost.key
+# В другом терминале
+& ./telegram_bot/.venv/Scripts/python.exe -u scripts/stage2_r07.py bot
+```
+
+При сборке используйте параметры утверждённого P3D1 и `-Plexiflow.stage2Edition=guest`. Добавьте `-Plexiflow.guestApiOrigin=https://localhost:8443`, `-Plexiflow.guestBotUsername=Lexiflowapp_bot` и `-Plexiflow.guestUsbTrust=true`. Выход Gradle находится отдельно в `.gradle/stage2-guest-usb-build`. Обычный Guest продолжает использовать системное доверие. [Параметры P3D1](STAGE2_P3D1_MULTILINGUAL_PILOT.md)
+
+После подключения и разрешения USB-отладки выполните команды ниже. Сохраните кабель подключённым на время проверки. Если после переподключения правило reverse исчезло, добавьте его снова.
+
+```powershell
+$adb = Join-Path $env:LOCALAPPDATA 'Android/Sdk/platform-tools/adb.exe'
+& $adb devices -l
+$serial = '<authorized-serial>'
+& $adb -s $serial reverse tcp:8443 tcp:8443
+& $adb -s $serial install -r -t artifacts/stage2-guest-usb/LexiFlow-Stage2-Guest-Telegram-USB.apk
+& $adb -s $serial shell am start -n app.lexiflow.stage2guest/app.lexiflow.ui.MainActivity
+```
+
+У настроенного APK тот же package ID, что у офлайн Guest. `install -r` обновляет сборку с сохранением данных. Для живой приёмки нужны два тестовых аккаунта. Пройдите регистрацию через бота и выполните проверку ролей и назначений по протоколу. [Живая приёмка](STAGE2_RELEASE_CANDIDATE.md#живая-приёмка-guest)
+
+### Фактический результат USB-подготовки
+
+Telegram подтвердил имя `Lexiflowapp_bot` методом `getMe`. Бот и R07 работают в фоновых процессах. Локальный `https://localhost:8443/v1/health` ответил 200, обмен неверного кода вернул 401. Клиент с обычным системным доверием отклонил локальный CA, а клиент с этим CA отклонил соединение по неправильному имени хоста. Сертификат действует до 2 января 2027 года, 06:49 UTC.
+
+Настроенный Guest прошёл сборку, 58 JVM-тестов и Lint с 0 ошибок и 64 предупреждениями. Два целевых теста R07 также прошли. Проверены подпись, package ID `app.lexiflow.stage2guest`, параметры manifest, скомпилированный профиль доверия и побайтное совпадение словаря с P3D1. Старые Demo и офлайн Guest сохранили прежние отпечатки.
+
+Локальный APK `artifacts/stage2-guest-usb/LexiFlow-Stage2-Guest-Telegram-USB.apk`, 79 137 438 байт. SHA-256 `fe493a0f9948f840190926cbd3c1cf64bb3edb1396f98ee15ea00b04e891a0f7`. На момент проверки ADB не показывал устройства. Подключение по USB, ввод кода в Android и полномасштабная приёмка с двумя аккаунтами остаются открытыми.
+
+## Базовая реализация Marathon II
+
 Базовый коммит `99500f75af7acca6e9ec3cf67b726d35366b65da`, ветка `feature/stage2`. Обе сборки используют принятый пакет P3D1 с 61 445 значениями и пятью языками изучения. SHA-256 manifest `44edcacb53eee7646ef86f84787157d6f5a34c69eb669c892e718e6a5bdcdfa4`. Состав корпуса и схема личных данных прежние.
 
 ## Сценарии

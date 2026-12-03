@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:usesCleartextTraffic="false">
+    <application android:usesCleartextTraffic="false" android:networkSecurityConfig="${guestNetworkSecurityConfig}">
         <meta-data android:name="app.lexiflow.guest.API_ORIGIN" android:value="${guestApiOrigin}" />
         <meta-data android:name="app.lexiflow.guest.BOT_USERNAME" android:value="${guestBotUsername}" />
     </application>

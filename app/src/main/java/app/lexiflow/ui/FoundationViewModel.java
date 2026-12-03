@@ -165,7 +165,9 @@ public final class FoundationViewModel extends ViewModel {
             return;
         }
         boolean showSearchMastery = masteryMode() == MasteryDisplay.Mode.ALL;
-        dictionaryView.setValue(new DictionaryView(DictionaryRepository.Status.LOADING,false,Collections.emptyList(),null,null));
+        var previous = dictionaryView.getValue();
+        dictionaryView.setValue(new DictionaryView(DictionaryRepository.Status.LOADING,false,Collections.emptyList(),null,
+                previous == null ? null : previous.corpusVersion()));
         scheduled = () -> worker.execute(() -> {
             if (current != request) return;
             DictionaryView result;

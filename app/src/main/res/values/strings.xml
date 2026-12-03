@@ -1,6 +1,9 @@
 <resources>
     <string name="v4_dictionary_manifest_pin" translatable="false">disabled</string>
     <string name="study_language">Язык изучения</string>
+    <string name="dictionary_pilot_language">%1$s · пилот</string>
+    <string name="dictionary_pilot_notice">Исследовательский пилот · ограниченная выборка</string>
+    <string name="dictionary_pilot_details">Немецкий, испанский, французский и итальянский словари доступны как ограниченные исследовательские пилоты для внутренней проверки.</string>
     <string name="language_finish_study">Завершите или прервите текущее занятие в разделе обучения.</string>
     <string name="language_assignment_scope">Выберите язык назначения в разделе поиска.</string>
     <string name="search_history">Недавние запросы</string>

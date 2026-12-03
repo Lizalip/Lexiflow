@@ -31,6 +31,12 @@
             android:minHeight="@dimen/action_touch_target" android:visibility="gone"
             android:textColor="@color/on_burgundy" app:strokeColor="@color/hero_muted" />
 
+        <TextView android:id="@+id/dictionary_pilot_notice"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:visibility="gone" android:text="@string/dictionary_pilot_notice"
+            android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+            android:textColor="@color/on_burgundy" />
+
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/query_box" style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent" android:layout_height="wrap_content"

@@ -269,6 +269,8 @@ public final class MainActivity extends AppCompatActivity {
         language.setVisibility(model.availableStatisticsLanguages().size() > 1 ? View.VISIBLE : View.GONE);
         language.setText(languageName(model.studyLanguage()));
         language.setContentDescription(getString(R.string.study_language)+" · "+language.getText());
+        findViewById(R.id.dictionary_pilot_notice).setVisibility(isMultilingualPilot()
+                && !"en".equals(model.studyLanguage()) ? View.VISIBLE : View.GONE);
         renderHomeCollections();
         renderHomeRank();
         var state = model.dictionaryView.getValue();
@@ -289,6 +291,7 @@ public final class MainActivity extends AppCompatActivity {
             });
             if (LocalDictionaryRepository.isResearchProfile(this)) {
                 addSectionHeading(rows,getString(R.string.research_details));
+                if (isMultilingualPilot()) addDetail(rows,getString(R.string.dictionary_pilot_details));
                 addDetail(rows,state.corpusVersion() == null ? getString(R.string.research_corpus_notice)
                         : getString(R.string.research_corpus_version_notice,
                                 getString(R.string.research_corpus_notice),state.corpusVersion()));
@@ -359,7 +362,10 @@ public final class MainActivity extends AppCompatActivity {
     private void chooseStudyLanguage() {
         var choices = app.lexiflow.data.StudyLanguages.SUPPORTED.stream()
                 .filter(model.availableStatisticsLanguages()::contains).collect(java.util.stream.Collectors.toList());
-        String[] names = choices.stream().map(this::languageName).toArray(String[]::new);
+        boolean pilot = isMultilingualPilot();
+        String[] names = choices.stream().map(code -> pilot && !"en".equals(code)
+                ? getString(R.string.dictionary_pilot_language,languageName(code))
+                : languageName(code)).toArray(String[]::new);
         new MaterialAlertDialogBuilder(this).setTitle(R.string.study_language)
                 .setSingleChoiceItems(names,choices.indexOf(model.studyLanguage()),(dialog,which) -> {
                     dialog.dismiss();
@@ -371,6 +377,11 @@ public final class MainActivity extends AppCompatActivity {
                         render();
                     }
                 }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    private boolean isMultilingualPilot() {
+        var view = model.dictionaryView.getValue();
+        return view != null && LocalDictionaryRepository.MULTILINGUAL_PILOT.equals(view.corpusVersion());
     }
 
     private String languageName(String code) {

@@ -198,7 +198,7 @@ record PackageManifest(int format, int schema, String version, String unicode, S
                 || !(fixture ? "synthetic_fixture" : "owner_approved").equals(admission.get("status"))
                 || !(fixture ? "isolated-tests" : "internal-research-apk").equals(admission.get("usage"))
                 || !Boolean.valueOf(!fixture).equals(admission.get("apk_allowed"))
-                || (!fixture && !version.equals("research-multilingual-approved"))) {
+                || (!fixture && !version.equals(LocalDictionaryRepository.MULTILINGUAL_PILOT))) {
             throw new JSONException("invalid multilingual admission");
         }
         if (!fixture) for (Object raw : details.values()) {

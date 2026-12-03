@@ -39,6 +39,8 @@ import java.util.function.Consumer;
 public final class LocalDictionaryRepository implements DictionaryRepository {
     public enum ActivationStage { IDLE, PREPARING, VERIFYING, ACTIVATING, PREVIOUS_RETAINED }
 
+    public static final String MULTILINGUAL_PILOT = "research-multilingual-approved";
+
     private static final String[] TABLES = {"entry", "sense", "translation", "form", "example", "example_translation"};
     private static final byte[] URL_NAMESPACE = ByteBuffer.allocate(16)
             .putLong(0x6ba7b8119dad11d1L).putLong(0x80b400c04fd430c8L).array();

@@ -1,0 +1,282 @@
+package app.lexiflow.ui;
+
+import android.content.Context;
+import android.content.res.Configuration;
+import android.os.SystemClock;
+import androidx.lifecycle.ViewModelProvider;
+import androidx.room.Room;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import app.lexiflow.R;
+import app.lexiflow.data.DictionaryRepository;
+import app.lexiflow.data.LocalDictionaryRepository;
+import app.lexiflow.data.MasteryState;
+import app.lexiflow.data.PersonalDatabase;
+import app.lexiflow.data.StudyJournal;
+import app.lexiflow.data.StudyLanguages;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.UUID;
+import java.util.function.Predicate;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.action.ViewActions.*;
+import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.matcher.ViewMatchers.*;
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
+
+@RunWith(AndroidJUnit4.class)
+public class MultilingualPilotTest {
+    private record Sample(String language, String query, String spelling, String translation,
+                          String pos, String senseId) {}
+
+    private static final List<Sample> SAMPLES = List.of(
+            new Sample("en","book","book","книга","n",null),
+            new Sample("de","U\u0308BER","über","над","preposition","85fad39a-181b-5e65-ad75-028d12865942"),
+            new Sample("es","DI\u0301A","día","день","n","90084a50-5119-5460-ab01-2c8e37afe96f"),
+            new Sample("fr","ANNE\u0301E","année","год","n","5d295ea5-9ca3-5b96-8368-6cf42d90da61"),
+            new Sample("it","CITTA\u0300","città","город","n","d52f728d-511e-5174-9e1d-0dd2046b03ac"));
+
+    @Test public void retainsEnglishLibraryAcrossInPlaceApkUpgrade() {
+        String phase = InstrumentationRegistry.getArguments().getString("pilotUpgrade");
+        assumeTrue("seed or verify phase required","seed".equals(phase) || "verify".equals(phase));
+        var target = editionContext();
+        var dictionary = load(target);
+        var db = Room.databaseBuilder(target,PersonalDatabase.class,"p3d1-upgrade-test.sqlite").build();
+        try {
+            var sample = SAMPLES.get(0);
+            var hit = find(dictionary,sample);
+            var library = db.library();
+            if ("seed".equals(phase)) {
+                assertEquals(java.util.Set.of("en"),dictionary.installedLanguages());
+                if (library.savedId(hit.entryId(),hit.senseId())==0) {
+                    var item = saved(hit,sample.translation());
+                    item.note = "P3D1 upgrade probe";
+                    library.learn(item,1);
+                    db.setManualKnown(item,dictionary,"en",true,2);
+                }
+            } else {
+                assertPilot(dictionary);
+                assertEquals(1,library.scopedSavedCount("en",false,null));
+                assertEquals(0,library.scopedSavedCount("de",false,null));
+            }
+            var oldRows = library.savedPage(2,0);
+            assertEquals(1,oldRows.size());
+            var item = oldRows.get(0);
+            assertEquals(hit.entryId(),item.entryId);
+            assertEquals(hit.senseId(),item.senseId);
+            assertEquals("P3D1 upgrade probe",item.note);
+            assertEquals(1,db.study().knownLemmaCount("en"));
+        } finally {
+            db.close();
+            dictionary.close();
+        }
+    }
+
+    @Test public void searchesRealSensesAndStudiesInIsolatedLanguageQueues() {
+        var target = editionContext();
+        var db = Room.inMemoryDatabaseBuilder(target,PersonalDatabase.class).build();
+        var dictionary = load(target);
+        try {
+            assertPilot(dictionary);
+            var journal = db.study();
+            var library = db.library();
+            var today = LocalDate.now();
+            long enSaved = 0;
+            for (var sample : SAMPLES) {
+                var hit = find(dictionary,sample);
+                assertTrue(dictionary.search(sample.translation(),true,sample.language()).stream()
+                        .anyMatch(row -> hit.senseId().equals(row.senseId())));
+                var entry = dictionary.entry(hit.entryId());
+                assertEquals(sample.spelling(),entry.spelling());
+                assertEquals(sample.language(),entry.language());
+                var sense = entry.senses().stream().filter(row -> row.id().equals(hit.senseId()))
+                        .findFirst().orElseThrow(AssertionError::new);
+                assertTrue(sense.translations().contains(sample.translation()));
+                if (sample.senseId() != null) {
+                    assertEquals(sample.pos(),sense.pos());
+                    assertTrue(sense.attribution().contains("FreeDict"));
+                    assertTrue(sense.attribution().contains("CC BY-SA"));
+                }
+
+                var item = saved(hit,sample.translation());
+                long card = library.learn(item,1,sample.language());
+                var queue = library.quizQueue(1,0,0,40,sample.language());
+                assertEquals(1,queue.size());
+                assertEquals(card,queue.get(0).id);
+                var exercise = queue.get(0);
+                assertEquals(1,library.scopedSavedCount(sample.language(),false,null));
+                var collection = new PersonalDatabase.Collection();
+                collection.name = "P3D1";
+                collection.targetLang = sample.language();
+                var member = new PersonalDatabase.Member();
+                member.collectionId = library.create(collection);
+                if (enSaved != 0) {
+                    member.savedId = enSaved;
+                    assertEquals(-1,library.addMember(member));
+                } else enSaved = exercise.savedId;
+                member.savedId = exercise.savedId;
+                assertTrue(library.addMember(member)>0);
+                assertEquals(1,library.collectionSize(member.collectionId));
+
+                var quiz = QuizFactory.create(dictionary,queue,StudySettings.FREE,Map.of(),new Random(24));
+                assertNotNull(quiz.question());
+                assertEquals(sample.language(),quiz.question().word().language());
+                var reviewedOnly = new StudySettings(true,10,StudySettings.Category.WRITTEN.bit());
+                assertTrue(QuizFactory.create(dictionary,queue,reviewedOnly,Map.of(),new Random(24)).finished());
+
+                var session = journal.startSession(sample.language(),1);
+                var answer = new StudyJournal.Answer(UUID.randomUUID(),session,UUID.randomUUID(),
+                        sample.translation(),2,today);
+                var snapshot = new StudyJournal.CardSnapshot(card,exercise.savedId,exercise.due,
+                        exercise.intervalDays,true);
+                assertTrue(journal.recordExercise(answer,snapshot,MasteryState.Kind.CHOICE,
+                        MasteryState.Direction.FOREIGN_TO_RU,sample.spelling(),sample.translation(),dictionary).correct());
+                assertEquals(1,journal.mastery(exercise.savedId).score());
+                assertEquals(1,journal.learningLemmaCount(sample.language()));
+                db.setManualKnown(item,dictionary,sample.language(),true,3);
+                assertEquals(1,journal.knownLemmaCount(sample.language()));
+                assertEquals(1,journal.activityDays(today.toString(),today.toString(),sample.language()).get(0).answers);
+            }
+        } finally {
+            dictionary.close();
+            db.close();
+        }
+    }
+
+    @Test public void switchesThroughPilotPickerAndKeepsThemeAndArticleOnRecreation() {
+        var target = editionContext();
+        var appearance = Appearance.read(target);
+        String[] initialLanguage = new String[1];
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> activity.getWindow().addFlags(
+                    android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+            if ("app.lexiflow.stage2demo".equals(target.getPackageName())
+                    && !onActivity(scenario,FoundationViewModel::demoEditionChosen)) {
+                onView(withText(R.string.demo_choose_free)).perform(click());
+            }
+            await(scenario, model -> model.availableStatisticsLanguages().size()==5 && pilotReady(model));
+            scenario.onActivity(activity -> initialLanguage[0] = model(activity).studyLanguage());
+            for (var sample : SAMPLES) {
+                onView(withId(R.id.study_language)).perform(click());
+                String name = switch (sample.language()) {
+                    case "en" -> "Английский";
+                    case "de" -> "Немецкий";
+                    case "es" -> "Испанский";
+                    case "fr" -> "Французский";
+                    case "it" -> "Итальянский";
+                    default -> throw new AssertionError(sample.language());
+                };
+                onView(withText("en".equals(sample.language()) ? name
+                        : target.getString(R.string.dictionary_pilot_language,name))).perform(click());
+                scenario.onActivity(activity -> {
+                    if (model(activity).reverse()) model(activity).toggleDirection();
+                });
+                onView(withId(R.id.query)).perform(replaceText(sample.query()),closeSoftKeyboard());
+                await(scenario, model -> matchingHit(model,sample)!=null);
+                onView(withId(R.id.dictionary_pilot_notice)).check(matches(withEffectiveVisibility(
+                        "en".equals(sample.language()) ? Visibility.GONE : Visibility.VISIBLE)));
+            }
+            var last = SAMPLES.get(SAMPLES.size()-1);
+            onView(withTagValue(is((Object)last.senseId()))).perform(scrollTo(),click());
+            await(scenario,model -> model.screen()==Screen.ENTRY
+                    && model.dictionaryView.getValue().entry()!=null);
+            var dark = new java.util.concurrent.atomic.AtomicBoolean();
+            scenario.onActivity(activity -> Appearance.DARK.select(activity));
+            scenario.recreate();
+            await(scenario,model -> model.screen()==Screen.ENTRY
+                    && model.dictionaryView.getValue()!=null && model.dictionaryView.getValue().entry()!=null);
+            scenario.onActivity(activity -> {
+                int nightMode = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+                dark.set(nightMode==Configuration.UI_MODE_NIGHT_YES);
+                assertEquals(last.language(),model(activity).studyLanguage());
+                assertEquals(last.spelling(),model(activity).dictionaryView.getValue().entry().spelling());
+                Appearance.LIGHT.select(activity);
+            });
+            assertTrue(dark.get());
+            scenario.recreate();
+            scenario.onActivity(activity -> {
+                assertEquals(Configuration.UI_MODE_NIGHT_NO,
+                        activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK);
+                model(activity).selectLanguage(initialLanguage[0]);
+                appearance.select(activity);
+            });
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> appearance.select(target));
+        }
+    }
+
+    private static Context editionContext() {
+        var target = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        assumeTrue(List.of("app.lexiflow.stage2demo","app.lexiflow.stage2guest").contains(target.getPackageName()));
+        return target;
+    }
+
+    private static LocalDictionaryRepository load(Context target) {
+        var dictionary = new LocalDictionaryRepository(target);
+        dictionary.load();
+        assertEquals(DictionaryRepository.Status.AVAILABLE,dictionary.status());
+        return dictionary;
+    }
+
+    private static void assertPilot(LocalDictionaryRepository dictionary) {
+        assertEquals(LocalDictionaryRepository.MULTILINGUAL_PILOT,dictionary.corpusVersion());
+        assertEquals(StudyLanguages.SUPPORTED,dictionary.installedLanguages());
+        assertFalse(dictionary.isSynthetic());
+    }
+
+    private static DictionaryRepository.Hit find(LocalDictionaryRepository dictionary,Sample sample) {
+        return dictionary.search(sample.query(),false,sample.language()).stream()
+                .filter(row -> matchesSample(row,sample)).findFirst().orElseThrow(AssertionError::new);
+    }
+
+    private static boolean matchesSample(DictionaryRepository.Hit row,Sample sample) {
+        return row.language().equals(sample.language()) && row.spelling().equals(sample.spelling())
+                && (sample.senseId()==null ? sample.pos().equals(row.pos()) : sample.senseId().equals(row.senseId()));
+    }
+
+    private static DictionaryRepository.Hit matchingHit(FoundationViewModel model,Sample sample) {
+        var view = model.dictionaryView.getValue();
+        return view == null ? null : view.hits().stream().filter(row -> matchesSample(row,sample)).findFirst().orElse(null);
+    }
+
+    private static boolean pilotReady(FoundationViewModel model) {
+        var view = model.dictionaryView.getValue();
+        return view != null && view.status()==DictionaryRepository.Status.AVAILABLE
+                && LocalDictionaryRepository.MULTILINGUAL_PILOT.equals(view.corpusVersion());
+    }
+
+    private static PersonalDatabase.Saved saved(DictionaryRepository.Hit hit,String answer) {
+        var item = new PersonalDatabase.Saved();
+        item.entryId = hit.entryId();
+        item.senseId = hit.senseId();
+        item.spelling = hit.spelling();
+        item.answer = answer;
+        return item;
+    }
+
+    private static FoundationViewModel model(MainActivity activity) {
+        return new ViewModelProvider(activity).get(FoundationViewModel.class);
+    }
+
+    private static boolean onActivity(ActivityScenario<MainActivity> scenario,Predicate<FoundationViewModel> ready) {
+        var matches = new java.util.concurrent.atomic.AtomicBoolean();
+        scenario.onActivity(activity -> matches.set(ready.test(model(activity))));
+        return matches.get();
+    }
+
+    private static void await(ActivityScenario<MainActivity> scenario,Predicate<FoundationViewModel> ready) {
+        long deadline = SystemClock.elapsedRealtime()+120_000;
+        while (SystemClock.elapsedRealtime()<deadline) {
+            if (onActivity(scenario,ready)) return;
+            SystemClock.sleep(100);
+        }
+        fail("Timed out waiting for pilot screen");
+    }
+}

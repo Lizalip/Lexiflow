@@ -39,6 +39,7 @@ research/data/interim/
 /artifacts/stage2-p4c/*.png
 /artifacts/stage2-marathon/
 /artifacts/stage2-p3c2/
+/artifacts/stage2-p3d1/
 local.properties
 .idea/
 *.iml

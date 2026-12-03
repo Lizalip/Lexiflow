@@ -11,7 +11,13 @@ require(!guestUsbTrust || (stage2Edition == "guest" && guestApiOrigin == "https:
     "USB trust is only available to the Guest research build on https://localhost:8443"
 }
 val languageFixture = providers.gradleProperty("lexiflow.languageFixture").orNull == "true"
+val metadataFixture = providers.gradleProperty("lexiflow.metadataFixture").orNull == "true"
+val editorialApproval = providers.gradleProperty("lexiflow.editorial.approval").orNull
 val multilingualPin = providers.gradleProperty("lexiflow.multilingualManifestSha256").orNull
+require(!metadataFixture || languageFixture) { "Metadata fixtures require isolated languagecheck" }
+require(editorialApproval == null || (multilingualPin != null && !languageFixture)) {
+    "Editorial admission requires a pinned research dictionary and a separate approval file"
+}
 require(!languageFixture || (researchProfile && researchCheck && multilingualPin != null)) {
     "Language fixtures require an explicit isolated researchcheck build and manifest pin"
 }
@@ -53,6 +59,7 @@ if (isolatedRuntimeCheck) {
     layout.buildDirectory.set(rootProject.layout.projectDirectory.dir(".gradle/runtimecheck-build/app"))
 } else if (researchProfile) {
     val output = when {
+        metadataFixture -> "stage2-editorial-languagecheck-build"
         languageFixture -> "stage2-p3c2-languagecheck-build"
         guestUsbTrust -> "stage2-guest-usb-build"
         multilingualPin != null -> "stage2-${stage2Edition ?: "research"}-multilingual-build"
@@ -135,7 +142,7 @@ android {
         }
         val python = providers.gradleProperty("lexiflow.python").getOrElse("python")
         val pipeline = rootProject.file("research/prototypes/sqlite_poc")
-        val multilingualInputs = if (multilingualPin == null) emptyList() else {
+        val multilingualInputs = if (multilingualPin == null || editorialApproval != null) emptyList() else {
             val required = if (languageFixture) listOf("baseline") else
                 listOf("baseline","staging","archives","plan")
             required.flatMap { name ->
@@ -147,11 +154,21 @@ android {
         val verifyResearch = tasks.register<Exec>("verifyResearchDictionary") {
             if (multilingualPin == null) {
                 commandLine(python,pipeline.resolve("research_package.py"),"validate",dictionary)
+            } else if (editorialApproval != null) {
+                dependsOn(stageResearch)
+                fun editorialInput(name: String): String =
+                    providers.gradleProperty("lexiflow.editorial.$name").orNull ?: error("Missing lexiflow.editorial.$name")
+                commandLine(python,rootProject.file("scripts/admit-stage2-editorial.py"),"validate",
+                    rootProject.file(editorialInput("baseline")),rootProject.file(editorialInput("review")),
+                    rootProject.file(editorialApproval),assets.get().dir("dictionary-research").asFile,
+                    "--candidate-sha256",editorialInput("candidateSha256"),
+                    "--approval-sha256",editorialInput("approvalSha256"),"--manifest-sha256",multilingualPin)
             } else {
                 dependsOn(stageResearch)
                 commandLine(listOf(python,pipeline.resolve("research_multilingual.py"),"validate",
                     "--output",assets.get().dir("dictionary-research").asFile,"--digest",multilingualPin)
-                    + multilingualInputs + if (languageFixture) listOf("--fixture") else emptyList())
+                    + multilingualInputs + (if (languageFixture) listOf("--fixture") else emptyList())
+                    + (if (metadataFixture) listOf("--metadata-fixture") else emptyList()))
             }
         }
         if (multilingualPin == null) stageResearch.configure { dependsOn(verifyResearch) }

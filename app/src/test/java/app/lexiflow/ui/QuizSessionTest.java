@@ -88,6 +88,21 @@ public class QuizSessionTest {
         assertEquals(3,quiz.correct());
     }
 
+    @Test public void metricsUseCanonicalStudyLanguageAndLemmaInsteadOfPromptSpelling() {
+        var quiz = new QuizSession(10,List.of(question(1,false),question(2,true),question(2,false),
+                question(2,true),question(3,true),question(4,false)));
+        var subjects = java.util.Arrays.asList(new QuizSession.Subject("en","bank"),
+                new QuizSession.Subject("en","bank"),new QuizSession.Subject("en","bench"),
+                new QuizSession.Subject("de","bank"),null,new QuizSession.Subject("de","Bank"));
+        for (var subject : subjects) {
+            assertTrue(quiz.applyAnswer(0,"right",true,true,subject,random));
+            quiz.advance();
+        }
+        assertEquals(6,quiz.answered());
+        assertEquals(4,quiz.uniqueWords());
+        assertEquals(4,quiz.newlyKnown());
+    }
+
     @Test public void resumedQuizKeepsAnsweredOptionWhenSerialized() throws Exception {
         var quiz = new QuizSession(10,List.of(question(1,false),question(1,true)));
         quiz.answer(1,random);

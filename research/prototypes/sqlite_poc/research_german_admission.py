@@ -170,8 +170,9 @@ def validate(output, base, data, fixture, digest=None, *, make_manifest=manifest
     with connect(db,'ro') as actual, closing(sqlite3.connect(':memory:',uri=True)) as expected:
         load_database(expected,base,data[1])
         integrity(actual)
-        if actual.execute('PRAGMA user_version').fetchone()[0] != 4 or schema_objects(actual) != schema_objects(expected):
-            raise ValueError('v4 SQLite schema mismatch')
+        if (actual.execute('PRAGMA user_version').fetchone() != expected.execute('PRAGMA user_version').fetchone()
+                or schema_objects(actual) != schema_objects(expected)):
+            raise ValueError('SQLite schema mismatch')
         if actual.execute('SELECT id FROM entry INTERSECT SELECT id FROM sense').fetchone():
             raise ValueError('duplicate persistent ID')
         expected.execute('ATTACH DATABASE ? AS candidate',(db.resolve().as_uri()+'?mode=ro',))

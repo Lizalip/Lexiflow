@@ -81,7 +81,7 @@ public final class FoundationViewModel extends ViewModel {
     private GuestAccount guestAccount;
     private boolean startingStudy;
     private boolean copyingCurated;
-    private int preparationGeneration;
+    private volatile int preparationGeneration;
     private Screen preparationOrigin;
     private QuizSession preparedQuiz;
     private StudySettings preparationSettings;
@@ -91,7 +91,7 @@ public final class FoundationViewModel extends ViewModel {
     private BiFunction<PersonalDatabase.Library,Long,List<PersonalDatabase.Exercise>> preparationLookup;
     private DictionaryView answerArticle;
     private String answerDraft = "";
-    private record PersistedAnswer(StudyJournal.Result result, boolean newlyKnown) {}
+    private record PersistedAnswer(StudyJournal.Result result, boolean newlyKnown, QuizSession.Subject subject) {}
 
     public FoundationViewModel(SavedStateHandle state) {
         this.state = state;
@@ -454,11 +454,14 @@ public final class FoundationViewModel extends ViewModel {
         preparingStudy = true;
         worker.execute(() -> {
             try {
+                if (disposed || generation != preparationGeneration) return;
                 dictionary.load();
                 if (dictionary.status() != DictionaryRepository.Status.AVAILABLE) {
                     throw new IllegalStateException("Dictionary unavailable for study");
                 }
+                if (disposed || generation != preparationGeneration) return;
                 var eligible = lookup.apply(personal.library(),System.currentTimeMillis());
+                if (disposed || generation != preparationGeneration) return;
                 var reviewed = ReviewedCueCatalog.load(assets,dictionary);
                 int types = StudySettings.BASE_TYPES;
                 for (var card : eligible) {
@@ -468,7 +471,8 @@ public final class FoundationViewModel extends ViewModel {
                     if (!cue.example().isEmpty()) types |= StudySettings.Category.CONTEXT.bit();
                 }
                 int availableTypes = types;
-                var draft = QuizFactory.create(dictionary,eligible,settings,reviewed,new java.util.Random());
+                var draft = QuizFactory.create(dictionary,eligible,settings,reviewed,new java.util.Random(),
+                        () -> disposed || generation != preparationGeneration);
                 main.post(() -> {
                     if (disposed || generation != preparationGeneration) return;
                     preparingStudy = false;
@@ -682,18 +686,21 @@ public final class FoundationViewModel extends ViewModel {
             try {
                 var persisted = personal.runInTransaction(() -> {
                     var journal = personal.study();
-                    journal.resolveScope(word.saved(),dictionary);
+                    var scope = journal.resolveScope(word.saved(),dictionary);
                     boolean known = journal.lemmaKnown(word.saved());
                     var result = journal.recordExercise(answer,card,question.kind(),question.direction(),
                             question.snapshotPrompt(),question.correct(),dictionary);
-                    return new PersistedAnswer(result,result.recorded() && !known && journal.lemmaKnown(word.saved()));
+                    var subject = scope == null || scope.foreignLemma == null ? null
+                            : new QuizSession.Subject(scope.targetLang,scope.foreignLemma);
+                    return new PersistedAnswer(result,result.recorded() && !known && journal.lemmaKnown(word.saved()),subject);
                 });
                 var article = loadAnswerArticle(word);
                 main.post(() -> {
                     recordingAnswer = false;
                     if (disposed || quiz != quiz() || question != quiz.question()) return;
                     answerArticle = article;
-                    if (quiz.applyAnswer(choice,text,persisted.result().correct(),persisted.newlyKnown(),new java.util.Random())) {
+                    if (quiz.applyAnswer(choice,text,persisted.result().correct(),persisted.newlyKnown(),
+                            persisted.subject(),new java.util.Random())) {
                         state.set("quiz",quiz);
                     }
                     quizUpdated.setValue(true);
@@ -1130,6 +1137,11 @@ public final class FoundationViewModel extends ViewModel {
     void syncAssignment(GuestApi.Assignment source) {
         if (!canPracticeAssignment(source)) return;
         boolean demo = demoTeacher();
+        String accountId = demo ? null : guestAccount.accountId();
+        if (!demo && !guestAccount.canShareProgress(accountId)) {
+            notice.setValue(R.string.guest_shared_progress_blocked);
+            return;
+        }
         worker.execute(() -> {
             try {
                 if (assignmentWords(source) == null) return;
@@ -1147,7 +1159,7 @@ public final class FoundationViewModel extends ViewModel {
                         demoAssignments.setValue(demoAssignments.getValue().stream().map(row -> row.equals(source)
                                 ? new GuestApi.Assignment(row.id(),row.title(),row.linkId(),row.packageHash(),row.language(),
                                         row.words(),count,row.revision()+1) : row).collect(java.util.stream.Collectors.toList()));
-                    } else guestAccount.sync(source,count);
+                    } else guestAccount.sync(source,count,accountId);
                 });
             } catch (RuntimeException failure) {
                 notifyResult(R.string.guest_request_error);

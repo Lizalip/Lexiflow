@@ -2,14 +2,15 @@
 param(
     [Parameter(Mandatory)][ValidateSet('demo','guest')][string]$Edition,
     [string]$Serial,
-    [ValidateSet('dictionary','collections','regression','ui','learning')][string[]]$Check = @(
+    [ValidateSet('dictionary','collections','collections-en','collections-de','collections-es','collections-fr','collections-it','regression','ui','learning')][string[]]$Check = @(
         'dictionary','collections','regression'
     ),
     [string]$Sdk = $env:ANDROID_HOME,
     [ValidateSet('Demo','Guest','Guest-USB')][string]$PolishVariant,
     [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$CandidateSha256,
     [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$TestSha256,
-    [switch]$FinalPolish
+    [switch]$FinalPolish,
+    [switch]$Acceptance
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,8 +33,8 @@ if ($PolishVariant) {
     if (!$CandidateSha256 -or !$TestSha256 -or ($Edition -eq 'demo') -ne ($PolishVariant -eq 'Demo')) {
         throw 'Pass both published SHA-256 values and the matching Demo or Guest edition.'
     }
-    $polish = Join-Path $root $(if ($FinalPolish) { 'artifacts/stage2-final-polish' } else { 'artifacts/stage2-uiux-polish' })
-    $prefix = if ($FinalPolish) { 'Final' } else { 'UIUX' }
+    $polish = Join-Path $root $(if ($Acceptance) { 'artifacts/stage2-acceptance' } elseif ($FinalPolish) { 'artifacts/stage2-final-polish' } else { 'artifacts/stage2-uiux-polish' })
+    $prefix = if ($Acceptance) { 'Acceptance' } elseif ($FinalPolish) { 'Final' } else { 'UIUX' }
     $apk = Join-Path $polish "LexiFlow-Stage2-$prefix-$PolishVariant.apk"
     $test = Join-Path $polish "LexiFlow-Stage2-$prefix-$PolishVariant-androidTest.apk"
     $expected = @($CandidateSha256,$TestSha256)
@@ -60,6 +61,19 @@ $groups = @{
         'app.lexiflow.data.AdvancedManifestTest',
         'app.lexiflow.ui.R07AssignmentTest'
     ) -join ',') }
+}
+if ($Acceptance) {
+    $collectionMethods = [ordered]@{ en='englishCollections'; de='germanCollections'; es='spanishCollections'
+        fr='frenchCollections'; it='italianCollections' }
+    foreach ($language in $collectionMethods.Keys) {
+        $groups["collections-$language"] = @{Expected=1; Selectors="$pilot#$($collectionMethods[$language])"}
+    }
+    $Check = @($Check | ForEach-Object {
+        if ($_ -eq 'collections') { $collectionMethods.Keys | ForEach-Object { "collections-$_" } }
+        else { $_ }
+    })
+} elseif (@($Check -match '^collections-').Count) {
+    throw 'Language-specific collection tests require -Acceptance.'
 }
 $evidence = New-Item -ItemType Directory -Force -Path (Join-Path $root '.gradle/stage2-rc-android')
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'

@@ -15,7 +15,7 @@ import org.json.JSONObject;
 /** Transport for the existing R07 contract. The build supplies a trusted HTTPS origin. */
 final class GuestApi {
     private final URI origin;
-    record Account(String name,String role,boolean premium,Instant validUntil,boolean demoPayment) {
+    record Account(String id,String name,String role,boolean premium,Instant validUntil,boolean demoPayment) {
         boolean premiumNow() { return premium && validUntil != null && Instant.now().isBefore(validUntil); }
     }
     record Session(String token,Account account) {}
@@ -148,7 +148,9 @@ final class GuestApi {
             throw new JSONException("Unrecognized role or entitlement");
         }
         Instant expiry = entitlement.isNull("valid_until") ? null : Instant.parse(entitlement.getString("valid_until"));
-        return new Account(name(object),role,"premium".equals(tier),expiry,entitlement.getBoolean("demo_payment"));
+        String id = object.getString("account_id");
+        if (!validCode(id)) throw new JSONException("Invalid account identifier");
+        return new Account(id,name(object),role,"premium".equals(tier),expiry,entitlement.getBoolean("demo_payment"));
     }
 
     private static String name(JSONObject row) throws JSONException {

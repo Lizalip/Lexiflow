@@ -125,7 +125,7 @@ record PackageManifest(int format, int schema, String version, String unicode, S
         if (timing != null) timing.accept("json_with_input",System.nanoTime()-started);
         int format = integer(root.get("package_format"));
         int schema = integer(root.get("schema_version"));
-        if ((format < 1 || format > 3) || (schema < 1 || schema > 4)
+        if ((format < 1 || format > 3) || (schema < 1 || schema > 5)
                 || !NORMALIZATION.equals(root.get("normalization"))) {
             throw new UnsupportedOperationException("unsupported package");
         }
@@ -144,6 +144,23 @@ record PackageManifest(int format, int schema, String version, String unicode, S
             throw new JSONException("invalid modification table format");
         }
         Set<String> languages = studyLanguages(root,schema,version);
+        if (schema == 5) {
+            if (!"native-v1".equals(root.get("lexical_metadata_contract"))) {
+                throw new JSONException("unknown multilingual metadata contract");
+            }
+            if (!LANGUAGE_FIXTURE.equals(version)) {
+                var editorial = object(root.get("editorial_admission"));
+                if (!Boolean.TRUE.equals(editorial.get("apk_allowed"))
+                        || !"internal-research-apk".equals(editorial.get("usage"))
+                        || !"owner-approved".equals(editorial.get("decision"))
+                        || !SHA256.matcher(requiredText(editorial.get("candidate_sha256"))).matches()
+                        || !SHA256.matcher(requiredText(editorial.get("approval_sha256"))).matches()) {
+                    throw new JSONException("editorial admission is missing");
+                }
+            }
+        } else if (root.containsKey("lexical_metadata_contract")) {
+            throw new JSONException("multilingual metadata requires schema 5");
+        }
         started = System.nanoTime();
         // Resolve receipt reuse only after the reader has consumed the entire document.
         var attributions = decode(root,format,verifyAttributionIds.getAsBoolean(),research);

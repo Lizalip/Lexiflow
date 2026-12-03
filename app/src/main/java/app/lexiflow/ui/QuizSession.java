@@ -56,7 +56,9 @@ final class QuizSession implements Serializable {
             return new Question(word,reverse,prompt,correct,shuffled,true,null,kind,cue,source);
         }
     }
-    private record Attempt(Word word,boolean reverse,boolean correct,boolean neutral,boolean newlyKnown) implements Serializable {}
+    record Subject(String language,String lemma) implements Serializable {}
+    private record Attempt(Word word,boolean reverse,boolean correct,boolean neutral,boolean newlyKnown,
+                           Subject subject) implements Serializable {}
 
     static Direction choiceDirection(String language,boolean reverse) {
         return StudyLanguages.SUPPORTED.contains(language) != reverse
@@ -104,11 +106,21 @@ final class QuizSession implements Serializable {
     }
 
     boolean applyAnswer(int index,String text,boolean correct,boolean newlyKnown,Random random) {
+        var current = question();
+        var word = current == null ? null : current.word();
+        // Legacy choices have no journal identity. Only synthetic/unit words have no entry ID.
+        var subject = word != null && word.entryId().isEmpty() && StudyLanguages.SUPPORTED.contains(word.language())
+                ? new Subject(word.language(),word.spelling()) : null;
+        return applyAnswer(index,text,correct,newlyKnown,subject,random);
+    }
+
+    boolean applyAnswer(int index,String text,boolean correct,boolean newlyKnown,Subject subject,Random random) {
         var question = question();
         if (question == null || hasAnswer()) return false;
         selected = index;
         if (index < 0) typedAnswer = text;
-        attempts.add(new Attempt(question.word(),question.reverse(),correct,question.direction() == Direction.NEUTRAL,newlyKnown));
+        attempts.add(new Attempt(question.word(),question.reverse(),correct,question.direction() == Direction.NEUTRAL,
+                newlyKnown,subject));
         if (!correct && !question.retry() && position + 1 < limit) {
             if (queue.size() == limit) queue.remove(queue.size()-1);
             int retry = Math.min(position+3,queue.size());
@@ -130,15 +142,14 @@ final class QuizSession implements Serializable {
     int answered() { return attempts.size(); }
     int correct() { return (int)attempts.stream().filter(Attempt::correct).count(); }
     int newlyKnown() {
-        return (int)attempts.stream().filter(Attempt::newlyKnown).map(QuizSession::wordKey).distinct().count();
+        return (int)attempts.stream().filter(Attempt::newlyKnown).map(Attempt::subject)
+                .filter(java.util.Objects::nonNull).distinct().count();
     }
     int wordsToReview() { return (int)queue.stream().map(Question::word).filter(Word::reviewedBefore).map(Word::saved).distinct().count(); }
     int newWords() { return (int)queue.stream().map(Question::word).filter(word -> !word.reviewedBefore()).map(Word::saved).distinct().count(); }
     int uniqueWords() {
-        return (int)attempts.stream().map(QuizSession::wordKey).distinct().count();
+        return (int)attempts.stream().map(Attempt::subject).filter(java.util.Objects::nonNull).distinct().count();
     }
-
-    private static String wordKey(Attempt row) { return row.word().language()+"/"+row.word().spelling(); }
 
     static int rating(int attempts,int correct,int directions,boolean lastCorrect) {
         return ReviewScheduler.rating(attempts,correct,directions,lastCorrect);

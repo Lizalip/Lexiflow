@@ -31,6 +31,7 @@
     <string name="guest_logout_confirm">Выйти из аккаунта на этом устройстве? Личный словарь и прогресс останутся.</string>
     <string name="guest_request_in_progress">Проверяем данные аккаунта…</string>
     <string name="guest_request_error">Запрос не выполнен. Проверьте подключение и обновите аккаунт.</string>
+    <string name="guest_shared_progress_blocked">В этом профиле устройства использовались разные аккаунты. Для отправки прогресса откройте отдельный профиль Android.</string>
     <string name="guest_dashboard_error">Связи и назначения не загрузились. Обновите аккаунт.</string>
     <string name="guest_session_expired">Сессия истекла. Получите новый код привязки в боте.</string>
     <string name="guest_local_logout">Выход выполнен на устройстве. Сервер не подтвердил отзыв сессии.</string>

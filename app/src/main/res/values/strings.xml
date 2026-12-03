@@ -151,7 +151,7 @@
     <string name="progress">Прогресс</string>
     <string name="dictionary">Словарь</string>
     <string name="pair">Английский ↔ Русский</string>
-    <string name="query_hint">Слово или выражение</string>
+    <string name="query_hint">Слово или фраза</string>
     <string name="no_corpus">Словарь пока пуст</string>
     <string name="no_corpus_body">Здесь появятся статьи после подключения словарной базы.</string>
     <string name="no_entry">Статья не выбрана</string>

@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import sqlite3
+import editorial_metadata
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -89,13 +90,21 @@ def prepare(args):
     return baseline, (languages,batches)
 
 
-def write_rows(dest, base, assembly):
+def write_rows(dest, base, assembly, metadata_fixture=False):
     languages,batches = assembly
     fields = tuple([row for compiled,_,_ in batches.values() for row in compiled[index]] for index in range(4))
     populate(dest,base,fields,schema=DDL,include_baseline='en' in languages)
+    if metadata_fixture:
+        editorial_metadata.upgrade(dest)
+        with dest:
+            dest.execute("""INSERT INTO lexical_metadata(sense_id,kind,value,lang,attribution_id)
+                            SELECT s.id,'definition','Synthetic metadata for ' || e.spelling,e.language,s.attribution_id
+                            FROM sense s JOIN entry e ON e.id=s.entry_id
+                            WHERE e.language IN ('de','es','fr','it') ORDER BY s.id""")
+            editorial_metadata.verify_languages(dest)
 
 
-def manifest(db, data, fixture):
+def manifest(db, data, fixture, metadata_fixture=False):
     baseline,(languages,batches) = data
     include_en = 'en' in languages
     result = dict(baseline) if include_en else {key: baseline[key] for key in ('normalization','unicode_version')}
@@ -126,6 +135,11 @@ def manifest(db, data, fixture):
                       usage='isolated-tests' if fixture else USAGE, apk_allowed=not fixture,
                       languages={lang:{**proof,'license_text':license_text.decode('utf-8')}
                                  for lang,(_,proof,license_text) in batches.items()}))
+    if metadata_fixture:
+        result['schema_version'] = 5
+        result['lexical_metadata_contract'] = editorial_metadata.CONTRACT
+        with closing(sqlite3.connect(db)) as parsed:
+            counts['lexical_metadata'] = parsed.execute('SELECT count(*) FROM lexical_metadata').fetchone()[0]
     return result
 
 
@@ -134,10 +148,16 @@ def main():
     parser.add_argument('mode', choices=('editorial','build','validate'))
     parser.add_argument('--language',choices=LANGUAGES[1:])
     parser.add_argument('--fixture',action='store_true')
+    parser.add_argument('--metadata-fixture',action='store_true')
     for name in ('baseline','staging','archives','plan','output'):
         parser.add_argument('--'+name,type=Path,required=name=='output')
     parser.add_argument('--digest')
     args = parser.parse_args()
+    if args.metadata_fixture and (not args.fixture or args.mode == 'editorial'):
+        parser.error('metadata fixture requires a synthetic build or validation')
+    from functools import partial
+    load_database = partial(write_rows,metadata_fixture=args.metadata_fixture)
+    make_manifest = partial(manifest,metadata_fixture=args.metadata_fixture)
     if args.mode == 'editorial':
         if not all((args.language,args.staging,args.archives)) or args.fixture:
             parser.error('editorial requires source paths and one language')
@@ -160,12 +180,12 @@ def main():
             target = Path(tmp)/'dictionary'
             target.mkdir()
             with closing(sqlite3.connect(target/'dictionary.sqlite',uri=True)) as dest:
-                write_rows(dest,args.baseline,data[1])
-            (target/'manifest.json').write_bytes((canonical_json(manifest(target/'dictionary.sqlite',data,args.fixture))+'\n').encode())
-            validate(target,args.baseline,data,args.fixture,args.digest,make_manifest=manifest,load_database=write_rows)
+                load_database(dest,args.baseline,data[1])
+            (target/'manifest.json').write_bytes((canonical_json(make_manifest(target/'dictionary.sqlite',data,args.fixture))+'\n').encode())
+            validate(target,args.baseline,data,args.fixture,args.digest,make_manifest=make_manifest,load_database=load_database)
             target.rename(args.output)
     else:
-        validate(args.output,args.baseline,data,args.fixture,args.digest,make_manifest=manifest,load_database=write_rows)
+        validate(args.output,args.baseline,data,args.fixture,args.digest,make_manifest=make_manifest,load_database=load_database)
     print(checksum(args.output/'manifest.json'))
 
 

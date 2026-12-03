@@ -20,6 +20,9 @@ final class GuestAccount implements AutoCloseable {
     private final Predicate<GuestApi.Assignment> validatesAssignment;
     private final java.util.concurrent.ExecutorService network = Executors.newSingleThreadExecutor();
     private final String bot;
+    private final android.content.SharedPreferences sharing;
+    private static final String SHARED_PROFILE = "shared-profile";
+    private static final String SWITCHED = "multiple-accounts";
     private String token;
     private GuestApi.AssignmentDraft pendingDraft;
     private String pendingRequestId;
@@ -35,6 +38,7 @@ final class GuestAccount implements AutoCloseable {
     GuestAccount(Context context,Handler main,Predicate<GuestApi.Assignment> validatesAssignment) {
         this.main = main;
         this.validatesAssignment = validatesAssignment;
+        sharing = context.getSharedPreferences("guest-device-progress",Context.MODE_PRIVATE);
         android.os.Bundle config = null;
         try {
             config = context.getPackageManager().getApplicationInfo(context.getPackageName(),
@@ -144,7 +148,22 @@ final class GuestAccount implements AutoCloseable {
         });
     }
 
-    void sync(GuestApi.Assignment assignment,int count) {
+    String accountId() {
+        var account = state.getValue().account();
+        return account == null ? null : account.id();
+    }
+
+    boolean canShareProgress(String accountId) {
+        return accountId != null && accountId.equals(accountId())
+                && accountId.equals(sharing.getString(SHARED_PROFILE,null));
+    }
+
+    static String observeSharingAccount(String previous,String accountId) {
+        return previous == null ? accountId : previous.equals(accountId) ? previous : SWITCHED;
+    }
+
+    void sync(GuestApi.Assignment assignment,int count,String accountId) {
+        if (!canShareProgress(accountId)) return;
         run(() -> {
             api.syncProgress(token,assignment,count);
             return snapshot(api.me(token));
@@ -203,7 +222,15 @@ final class GuestAccount implements AutoCloseable {
                 next = new State(false,token != null,null,List.of(),List.of(),0,R.string.guest_request_error);
             }
             State completed = next;
-            main.post(() -> { if (!closed) state.setValue(completed); });
+            main.post(() -> {
+                if (closed) return;
+                if (completed.account() != null) {
+                    String previousOwner = sharing.getString(SHARED_PROFILE,null);
+                    String owner = observeSharingAccount(previousOwner,completed.account().id());
+                    if (!owner.equals(previousOwner)) sharing.edit().putString(SHARED_PROFILE,owner).apply();
+                }
+                state.setValue(completed);
+            });
         });
     }
 

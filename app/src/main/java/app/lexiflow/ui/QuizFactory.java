@@ -28,9 +28,16 @@ final class QuizFactory {
 
     static QuizSession create(LocalDictionaryRepository dictionary,List<PersonalDatabase.Exercise> eligible,
                               StudySettings settings,Map<String,ReviewedCue> reviewed,Random random) {
+        return create(dictionary,eligible,settings,reviewed,random,() -> false);
+    }
+
+    static QuizSession create(LocalDictionaryRepository dictionary,List<PersonalDatabase.Exercise> eligible,
+                              StudySettings settings,Map<String,ReviewedCue> reviewed,Random random,
+                              java.util.function.BooleanSupplier cancelled) {
         var pools = new ArrayList<List<QuizSession.Question>>();
         var seen = new HashSet<Long>();
         for (var card : eligible) {
+            if (cancelled.getAsBoolean()) break;
             if (pools.size() >= settings.limit()) break;
             if (!seen.add(card.savedId)) continue;
             var entry = dictionary.entry(card.entryId);
@@ -65,6 +72,7 @@ final class QuizFactory {
                     Direction cueLanguage = foreign ? Direction.FOREIGN_TO_RU : Direction.RU_TO_FOREIGN;
                     String cueKey = key(translation,cueLanguage);
                     for (var row : dictionary.quizCandidates(entry.language(),pos,entry.spelling(),translation)) {
+                        if (cancelled.getAsBoolean()) break;
                         String candidate = TranslationDisplay.russian(row.spelling());
                         if (!seenHeadwords.add(key(candidate,answerLanguage))) continue;
                         var candidateTranslations = TranslationDisplay.alternatives(

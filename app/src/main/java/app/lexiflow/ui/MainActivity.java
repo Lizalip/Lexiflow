@@ -791,7 +791,7 @@ public final class MainActivity extends AppCompatActivity {
                     : form.spelling()+" — "+localGrammar(form.grammar()));
             details.add(getString(R.string.word_forms)+"\n"+String.join("\n",forms));
         }
-        details.addAll(metadataValues(metadata,"style","region","source_gloss"));
+        details.addAll(metadataValues(metadata,"style","region","source_gloss","usage"));
         if (sense != null && sense.context() != null) details.add(sense.context().text());
         return details;
     }

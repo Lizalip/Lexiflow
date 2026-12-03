@@ -33,19 +33,24 @@ import static org.junit.Assume.assumeTrue;
 
 @RunWith(AndroidJUnit4.class)
 public class MultilingualPilotTest {
-    @Test public void curatedCollectionsResolveAndPrepareInEachLanguage() {
+    @Test public void englishCollections() { verifyCollections("en",9); }
+    @Test public void germanCollections() { verifyCollections("de",3); }
+    @Test public void spanishCollections() { verifyCollections("es",3); }
+    @Test public void frenchCollections() { verifyCollections("fr",2); }
+    @Test public void italianCollections() { verifyCollections("it",3); }
+
+    private void verifyCollections(String language,int count) {
         var target = editionContext();
         var dictionary = load(target);
         var db = Room.inMemoryDatabaseBuilder(target,PersonalDatabase.class).build();
         try {
             assertPilot(dictionary);
             var topics = CuratedCollections.load(dictionary);
-            Map<String,Integer> counts = Map.of("en",9,"de",3,"es",3,"fr",2,"it",3);
             assertEquals(20,topics.size());
-            for (String language : counts.keySet()) {
+            long start = SystemClock.elapsedRealtime();
                 var scoped = topics.stream().filter(topic -> language.equals(topic.language()))
                         .collect(java.util.stream.Collectors.toList());
-                assertEquals(counts.get(language).intValue(),scoped.size());
+                assertEquals(count,scoped.size());
                 for (var topic : scoped) {
                     assertTrue(topic.words().size() >= ("en".equals(language) ? 3 : 5));
                     var exercises = new java.util.ArrayList<PersonalDatabase.Exercise>();
@@ -60,10 +65,11 @@ public class MultilingualPilotTest {
                         exercises.add(db.library().quizExercise(db.library().learn(item,1,language)));
                     }
                     var quiz = QuizFactory.create(dictionary,exercises,StudySettings.FREE,Map.of(),new Random(24));
-                    assertNotNull(quiz.question());
+                    assertNotNull("Empty practice queue for "+target.getString(topic.title()),quiz.question());
                     assertEquals(language,quiz.question().word().language());
                 }
-            }
+            android.util.Log.i("LexiFlowCollections",language+": "+count+" queues, "
+                    +(SystemClock.elapsedRealtime()-start)+" ms");
         } finally {
             db.close();
             dictionary.close();

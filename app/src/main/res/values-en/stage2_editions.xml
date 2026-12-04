@@ -41,7 +41,6 @@
     <string name="guest_teacher_premium_required">The dashboard requires a teacher account with active Premium.</string>
     <string name="demo_teacher_student">Demo student</string>
     <string name="demo_teacher_notice">Local simulation. Assignments and progress are visible only during this app session.</string>
-    <string name="demo_teacher_starter">Assign a ready-made collection</string>
     <string name="demo_teacher_practice">Practice as the demo student</string>
     <string name="demo_teacher_progress">Refresh demo progress</string>
     <string name="guest_invite">Share an invitation with a teacher</string>
@@ -56,11 +55,11 @@
     <string name="guest_assignment_language">Language: %1$s</string>
     <string name="guest_assignment_student">Student: %1$s</string>
     <string name="guest_assignment_teacher">Teacher: %1$s</string>
-    <string name="guest_assignment_words">Words in the assignment</string>
+    <string name="guest_assignment_words">Words in collection</string>
     <string name="guest_assignment_practice">Start session</string>
     <string name="guest_sync_progress">Share mastered-sense count</string>
-    <string name="guest_revoke_assignment">Revoke assignment</string>
-    <string name="guest_revoke_assignment_confirm">Revoke access to this assignment?</string>
+    <string name="guest_revoke_assignment">Cancel assignment</string>
+    <string name="guest_revoke_assignment_confirm">Cancel this assignment and close student access?</string>
     <string-array name="demo_roles">
         <item>Student</item>
         <item>Teacher</item>

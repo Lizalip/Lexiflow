@@ -30,7 +30,7 @@ public final class FoundationViewModel extends ViewModel {
     record DictionaryView(DictionaryRepository.Status status, boolean synthetic,
                           List<DictionaryRepository.Hit> hits, DictionaryRepository.Entry entry, String corpusVersion,
                           boolean added, MasteryState mastery, Map<DictionaryRepository.Hit,MasteryState> hitMastery,
-                          String note) {
+                          PersonalDatabase.Saved personalEntry) {
         DictionaryView(DictionaryRepository.Status status,boolean synthetic,List<DictionaryRepository.Hit> hits,
                        DictionaryRepository.Entry entry,String corpusVersion,boolean added,MasteryState mastery,
                        Map<DictionaryRepository.Hit,MasteryState> hitMastery) {
@@ -197,7 +197,7 @@ public final class FoundationViewModel extends ViewModel {
                 }
                 result = new DictionaryView(dictionary.status(),dictionary.isSynthetic(),hits,entry,
                         dictionary.corpusVersion(),added,sense == null ? null : savedMastery(entry.id(),sense.id()),
-                        hitMastery,added ? personal.library().savedNote(entry.id(),sense == null ? "" : sense.id()) : null);
+                        hitMastery,added ? personal.library().exactSaved(entry.id(),sense == null ? "" : sense.id()) : null);
             } catch (RuntimeException failure) {
                 result = new DictionaryView(DictionaryRepository.Status.ERROR,false,Collections.emptyList(),null,null);
             }
@@ -376,10 +376,11 @@ public final class FoundationViewModel extends ViewModel {
                     else library.save(item,language);
                 }
                 var mastery = sense == null ? null : savedMastery(entry.id(),sense.id());
+                var savedEntry = library.exactSaved(entry.id(),sense == null ? "" : sense.id());
                 main.post(() -> {
                     if (disposed || screen() != Screen.ENTRY || view != dictionaryView.getValue()) return;
                     dictionaryView.setValue(new DictionaryView(view.status(),view.synthetic(),view.hits(),
-                            entry,view.corpusVersion(),true,mastery,Collections.emptyMap()));
+                            entry,view.corpusVersion(),true,mastery,Collections.emptyMap(),savedEntry));
                     notice.setValue(hasAnswer ? R.string.word_added_for_study : R.string.saved_notice);
                 });
             } catch (RuntimeException failure) {
@@ -397,12 +398,13 @@ public final class FoundationViewModel extends ViewModel {
                 personal.setManualKnown(savedItem(view.entry(),sense), dictionary, language, marked, System.currentTimeMillis());
                 long savedId = personal.library().savedId(view.entry().id(),sense.id());
                 var mastery = personal.study().mastery(savedId);
+                var savedEntry = personal.library().exactSaved(view.entry().id(),sense.id());
                 main.post(() -> {
                     if (disposed) return;
                     if (marked) excludeUnanswered(savedId);
                     if (screen() == Screen.ENTRY && view == dictionaryView.getValue()) {
                         dictionaryView.setValue(new DictionaryView(view.status(),view.synthetic(),view.hits(),
-                                view.entry(),view.corpusVersion(),savedId > 0,mastery,Collections.emptyMap(),view.note()));
+                                view.entry(),view.corpusVersion(),savedId > 0,mastery,Collections.emptyMap(),savedEntry));
                     }
                 });
             } catch (RuntimeException failure) {
@@ -728,7 +730,7 @@ public final class FoundationViewModel extends ViewModel {
             return entry == null ? null : new DictionaryView(dictionary.status(),dictionary.isSynthetic(),
                     Collections.emptyList(),entry,dictionary.corpusVersion(),isAdded(personal.library(),entry,sense),
                     sense == null ? null : savedMastery(entry.id(),sense.id()),Collections.emptyMap(),
-                    personal.library().savedNote(entry.id(),sense == null ? "" : sense.id()));
+                    personal.library().exactSaved(entry.id(),sense == null ? "" : sense.id()));
         } catch (RuntimeException failure) {
             android.util.Log.w("LexiFlowStudy","Could not load answer article",failure);
             return null;
@@ -751,6 +753,7 @@ public final class FoundationViewModel extends ViewModel {
                 personal.setManualKnown(savedItem(article.entry(),sense),dictionary,language,marked,System.currentTimeMillis());
                 long markedId = personal.library().savedId(article.entry().id(),sense.id());
                 var mastery = personal.study().mastery(markedId);
+                var savedEntry = personal.library().exactSaved(article.entry().id(),sense.id());
                 main.post(() -> {
                     markingStudyKnown = false;
                     if (disposed || quiz != quiz()) return;
@@ -763,7 +766,7 @@ public final class FoundationViewModel extends ViewModel {
                         return;
                     }
                     answerArticle = new DictionaryView(article.status(),article.synthetic(),article.hits(),
-                            article.entry(),article.corpusVersion(),true,mastery,Collections.emptyMap(),article.note());
+                            article.entry(),article.corpusVersion(),true,mastery,Collections.emptyMap(),savedEntry);
                     quizUpdated.setValue(true);
                 });
             } catch (RuntimeException failure) {
@@ -857,6 +860,28 @@ public final class FoundationViewModel extends ViewModel {
     }
 
     void edit(long id,String translation,String note) {
+        if (screen() == Screen.ENTRY || screen() == Screen.STUDY) {
+            var question = screen() == Screen.STUDY && quiz() != null ? quiz().question() : null;
+            worker.execute(() -> {
+                try {
+                    boolean edited = personal.library().edit(id,translation,note) == 1;
+                    var article = edited && question != null ? loadAnswerArticle(question.word()) : null;
+                    main.post(() -> {
+                        if (disposed) return;
+                        if (edited && screen() == Screen.ENTRY) refresh(false);
+                        if (article != null && screen() == Screen.STUDY && quiz() != null
+                                && quiz().question() == question) {
+                            answerArticle = article;
+                            quizUpdated.setValue(true);
+                        }
+                        notice.setValue(edited ? R.string.edited_notice : R.string.personal_error);
+                    });
+                } catch (RuntimeException failure) {
+                    notifyResult(R.string.personal_error);
+                }
+            });
+            return;
+        }
         changePersonal(library -> {
             notifyResult(library.edit(id,translation,note) == 1 ? R.string.edited_notice : R.string.personal_error);
         });
@@ -1077,9 +1102,49 @@ public final class FoundationViewModel extends ViewModel {
                 var library = personal.library();
                 var collections = library.collections(language).stream()
                         .map(row -> new AssignmentCollection(row.id,row.name,library.collectionSize(row.id)))
-                        .filter(row -> row.wordCount() > 0).collect(java.util.stream.Collectors.toList());
+                        .collect(java.util.stream.Collectors.toList());
                 main.post(() -> {
                     if (!disposed && screen() == Screen.TEACHER && canOpenTeacher()) callback.accept(collections);
+                });
+            } catch (RuntimeException failure) {
+                notifyResult(R.string.personal_error);
+            }
+        });
+    }
+
+    void teacherCollectionWords(String language,Consumer<List<PersonalDatabase.Saved>> callback) {
+        if (screen() != Screen.TEACHER || !canOpenTeacher()) return;
+        worker.execute(() -> {
+            try {
+                var words = personal.library().scopedSavedPage(language,false,null,true,500,0);
+                main.post(() -> {
+                    if (!disposed && screen() == Screen.TEACHER && canOpenTeacher()) callback.accept(words);
+                });
+            } catch (RuntimeException failure) {
+                notifyResult(R.string.personal_error);
+            }
+        });
+    }
+
+    void addTeacherCollectionWords(String language,long collectionId,List<Long> ids,Runnable done) {
+        if (screen() != Screen.TEACHER || !canOpenTeacher()) return;
+        worker.execute(() -> {
+            try {
+                personal.runInTransaction(() -> {
+                    var library = personal.library();
+                    if (library.collections(language).stream().noneMatch(row -> row.id == collectionId)
+                            || library.collectionSize(collectionId) != 0 || ids.size() > 500) {
+                        throw new IllegalStateException("Assignment collection changed");
+                    }
+                    for (long id : ids) {
+                        var member = new PersonalDatabase.Member();
+                        member.collectionId = collectionId;
+                        member.savedId = id;
+                        if (library.addMember(member) <= 0) throw new IllegalStateException("Invalid collection member");
+                    }
+                });
+                main.post(() -> {
+                    if (!disposed && screen() == Screen.TEACHER && canOpenTeacher()) done.run();
                 });
             } catch (RuntimeException failure) {
                 notifyResult(R.string.personal_error);
@@ -1100,23 +1165,6 @@ public final class FoundationViewModel extends ViewModel {
                 var words = saved.stream().map(row -> new GuestApi.Word(row.entryId,row.senseId))
                         .collect(java.util.stream.Collectors.toList());
                 publishAssignment(demo,link,catalog.name,catalog.targetLang,words);
-            } catch (RuntimeException failure) {
-                notifyResult(R.string.guest_assignment_invalid);
-            }
-        });
-    }
-
-    void assignDemoStarter(GuestApi.Link link,String title) {
-        if (!demoTeacher() || !StudyLanguages.DEFAULT.equals(studyLanguage)) return;
-        worker.execute(() -> {
-            try {
-                dictionary.load();
-                var starter = CuratedCollections.load(dictionary).stream()
-                        .filter(topic -> topic.language().equals(StudyLanguages.DEFAULT))
-                        .filter(topic -> topic.title() == R.string.collection_conversation).findFirst().orElseThrow();
-                var words = starter.words().stream().map(word -> new GuestApi.Word(word.entry().id(),word.sense().id()))
-                        .collect(java.util.stream.Collectors.toList());
-                publishAssignment(true,link,title,StudyLanguages.DEFAULT,words);
             } catch (RuntimeException failure) {
                 notifyResult(R.string.guest_assignment_invalid);
             }

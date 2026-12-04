@@ -142,7 +142,7 @@ public class MultilingualPilotTest {
         });
     }
 
-    @Test public void demoTeacherNavigationTracksRoleAndLeavesRestrictedScreen() {
+    @Test public void demoTeacherNavigationTracksRoleAndLeavesRestrictedScreen() throws Exception {
         var target = editionContext();
         assumeTrue("Demo edition required","app.lexiflow.stage2demo".equals(target.getPackageName()));
         try (var scenario = ActivityScenario.launch(MainActivity.class)) {
@@ -158,6 +158,12 @@ public class MultilingualPilotTest {
                 onView(withId(R.id.teacher)).perform(click());
                 assertTrue(onActivity(scenario,m -> m.screen() == Screen.TEACHER));
                 onView(withId(R.id.navigation)).check(matches(isDisplayed()));
+                onView(withText(R.string.guest_assign_collection)).perform(scrollTo(),click());
+                onView(withText(R.string.language_english)).perform(click());
+                onView(withText(R.string.teacher_new_collection)).check(matches(isDisplayed()));
+                onView(withText(R.string.teacher_open_editorial)).check(matches(isDisplayed()));
+                EnrichedAdmissionTest.capture("teacher-selection");
+                onView(withText(android.R.string.cancel)).perform(click());
                 scenario.onActivity(activity -> model(activity).chooseDemoEdition(true,false));
                 scenario.recreate();
                 assertTrue(onActivity(scenario,m -> m.screen() == Screen.PROFILE));
@@ -258,6 +264,14 @@ public class MultilingualPilotTest {
             onView(withId(R.id.home_filter_app)).check(matches(isChecked()));
             onView(withText(R.string.guide_lexiflow)).check(matches(withEffectiveVisibility(Visibility.VISIBLE)));
             onView(withText(R.string.guide_spacing)).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist());
+            long openedAt = SystemClock.elapsedRealtime();
+            onView(withText(R.string.guide_lexiflow)).perform(scrollTo(),click());
+            await(scenario,m -> m.screen() == Screen.GUIDES && m.selectedGuide() == R.string.guide_lexiflow);
+            android.util.Log.i("LexiFlowGuides","Single title tap opened guide in "
+                    +(SystemClock.elapsedRealtime()-openedAt)+" ms including Espresso");
+            onView(withText(R.string.home_all_articles)).perform(scrollTo(),click());
+            assertTrue(onActivity(scenario,m -> m.screen() == Screen.GUIDES && m.selectedGuide() == 0));
+            androidx.test.espresso.Espresso.pressBack();
             onView(withText(R.string.home_all_articles)).perform(scrollTo(),click());
             assertTrue(onActivity(scenario,m -> m.screen() == Screen.GUIDES));
             androidx.test.espresso.Espresso.pressBack();

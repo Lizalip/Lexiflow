@@ -98,8 +98,21 @@ def test_bot_blocks_legacy_purchase_callback_and_returns_own_test_id(tmp_path):
             command = dict(message, text='/app_id',
                            entities=[{'type': 'bot_command', 'offset': 0, 'length': 7}])
             await dispatcher.feed_update(bot, Update.model_validate({'update_id': 2, 'message': command}))
+            learner = {'id': 101, 'first_name': 'Test', 'is_bot': False}
+            learner_message = {**message, 'chat': {'id': 101, 'type': 'private'}, 'from': learner}
+            start = dict(learner_message, text='/start',
+                         entities=[{'type': 'bot_command', 'offset': 0, 'length': 6}])
+            await dispatcher.feed_update(bot, Update.model_validate({'update_id': 3, 'message': start}))
+            for index, data in enumerate(('plans','code'),4):
+                await dispatcher.feed_update(bot, Update.model_validate({
+                    'update_id': index, 'callback_query': dict(callback,id=str(index),data=data)}))
 
     asyncio.run(dispatch())
     assert service.profile(100)['entitlement']['tier'] == 'free'
     assert 'выдаёт администратор' in telegram.messages[0]
     assert telegram.messages[1].endswith(account['account_id'])
+    consent, premium, code_instructions = telegram.messages[2:]
+    assert 'отчество и email' in consent and 'отдельного согласия' in consent
+    assert 'вымышленные данные' in consent
+    assert 'выдаёт администратор' in premium and '/app_id' in premium
+    assert 'только в приложении' in code_instructions and '10 минут' in code_instructions

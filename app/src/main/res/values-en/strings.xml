@@ -172,7 +172,6 @@
     <string name="article_other_translations">Other translations</string>
     <string name="article_pronunciations">Pronunciation variants:</string>
     <string name="article_show_pronunciations">All pronunciation variants</string>
-    <string name="article_level">CEFR level: %1$s</string>
     <string name="article_more">More details</string>
     <string name="add_word">Add to dictionary</string>
     <string name="word_in_vocabulary">In my dictionary</string>

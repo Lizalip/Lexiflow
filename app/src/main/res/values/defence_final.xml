@@ -4,9 +4,8 @@
     <string name="curated_loading">Загружаем подборки для выбранного языка…</string>
     <string name="flashcards_remaining">Карточек в стопке: %1$d</string>
     <string name="flashcards_show_word">Нажмите, чтобы увидеть слово</string>
-    <string name="flashcards_repeat_hint">«Повторить» возвращает слово в конец стопки.</string>
     <string name="study_finish_confirm">Завершить занятие? Записанные ответы сохранятся.</string>
     <string name="teacher_no_decks">Для выбранного языка пока нет личных подборок. Создайте подборку или сделайте копию редакционной, добавьте слова и вернитесь в кабинет.</string>
-    <string name="teacher_open_editorial">Открыть подборки от редакции</string>
+    <string name="teacher_open_editorial">Подборки от редакции</string>
     <string name="teacher_choose_deck">Выбрать подборку</string>
 </resources>

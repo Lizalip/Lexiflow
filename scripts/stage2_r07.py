@@ -36,15 +36,22 @@ def bot_dispatcher(service):
         try:
             account = service.profile(message.from_user.id)
         except Rejected:
-            await message.answer('Сначала зарегистрируйтесь через /start.')
+            await message.answer('Для подключения учебного аккаунта откройте /start.')
             return
-        await message.answer('ID тестового аккаунта для администратора: ' + account['account_id'])
+        await message.answer('ID для администратора (это не код входа): ' + account['account_id'])
 
     @controls.callback_query((F.data == 'plans') | F.data.startswith('plan:') | F.data.startswith('pay:'))
     async def admin_premium(query):
         await query.answer()
-        await query.message.answer('В этой версии Premium выдаёт администратор. Получите ID командой /app_id.',
-                                   reply_markup=MENU)
+        try:
+            service.profile(query.from_user.id)
+        except Rejected:
+            await query.message.answer('Сначала подключите учебный аккаунт через /start.')
+            return
+        await query.message.answer(
+            'В учебной версии Premium выдаёт администратор. Сообщите ему, что хотите попробовать Premium. '
+            'Если администратор попросит ID аккаунта, получите его командой /app_id. Код входа передавать нельзя.',
+            reply_markup=MENU)
 
     dispatcher = Dispatcher()
     dispatcher.include_router(controls)

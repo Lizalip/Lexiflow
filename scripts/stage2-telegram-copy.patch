@@ -1,0 +1,33 @@
+--- a/telegram_bot/lexiflow_server/bot.py
++++ b/telegram_bot/lexiflow_server/bot.py
+@@ -14 +14 @@
+-MENU=kb([('Профиль','profile'),('Код для приложения','code')],[('Подписка','plans'),('Изменить роль','roles')],[('Связи и запросы','links')])
++MENU=kb([('Профиль','profile'),('Подключить приложение','code')],[('Запросить Premium','plans'),('Изменить роль','roles')],[('Связи и запросы','links')])
+@@ -17 +17 @@
+-def err(e): return ERRORS.get(e.code,'Действие недоступно: '+e.code)
++def err(e): return ERRORS.get(e.code,'Не удалось выполнить действие. Повторите попытку через меню.')
+@@ -29,2 +29,2 @@
+-            await m.answer('LexiFlow — демонстрационный режим. Для регистрации будут сохранены Telegram ID, ФИО, email (можно пропустить), роль и данные подписки. При согласии преподаватель получит только имя, фамилию и прогресс назначенных подборок. Используйте вымышленные данные. Продолжить?',reply_markup=kb([('Согласен, зарегистрироваться','register')],[('Отмена','cancel')]))
+-            if len(payload)>1: await m.answer('После регистрации и выбора Premium откройте ссылку ученика повторно.')
++            await m.answer('Добро пожаловать в LexiFlow!\n\nПодключите учебный аккаунт через Telegram. Сохраняются Telegram ID, фамилия, имя, отчество и email при их указании, выбранная роль, дата согласия и данные подписки.\n\nЕсли вы выберете роль ученика, преподаватель после вашего отдельного согласия увидит только ваше имя, фамилию и прогресс по назначенным подборкам.\n\nЭто учебная демонстрационная версия. Используйте вымышленные данные. Продолжить регистрацию?',reply_markup=kb([('Согласен, продолжить','register')],[('Отмена','cancel')]))
++            if len(payload)>1: await m.answer('После регистрации и получения Premium снова откройте приглашение ученика.')
+@@ -34,2 +34,2 @@
+-                request,student,name=s.request_link(tg,payload[1]); await m.answer('Запрос создан. Ученик должен подтвердить связь.')
+-                try: await m.bot.send_message(student,f'{name} хочет стать вашим преподавателем. Передаваться будут только имя, фамилия и прогресс назначений.',reply_markup=kb([('Разрешить','yes:'+request),('Отклонить','no:'+request)]))
++                request,student,name=s.request_link(tg,payload[1]); await m.answer('Приглашение принято. Связь появится после согласия ученика.')
++                try: await m.bot.send_message(student,f'{name} хочет стать вашим преподавателем. Если вы разрешите связь, преподаватель увидит только ваше имя, фамилию и прогресс по назначенным подборкам.',reply_markup=kb([('Разрешить','yes:'+request),('Отклонить','no:'+request)]))
+@@ -45 +45 @@
+-        await state.update_data(last=parts[0],first=parts[1],middle=parts[2] if len(parts)==3 else None); await state.set_state(Registration.email); await m.answer('Email или «-», чтобы пропустить:')
++        await state.update_data(last=parts[0],first=parts[1],middle=parts[2] if len(parts)==3 else None); await state.set_state(Registration.email); await m.answer('Укажите email или отправьте «-», чтобы пропустить этот шаг.')
+@@ -50 +50 @@
+-        await state.update_data(email=None if v=='-' else v); await state.set_state(Registration.role); await m.answer('Выберите роль:',reply_markup=ROLE)
++        await state.update_data(email=None if v=='-' else v); await state.set_state(Registration.role); await m.answer('Как вы будете пользоваться LexiFlow? Выберите роль.',reply_markup=ROLE)
+@@ -60 +60 @@
+-                    p=s.register(tg,role=role,**await state.get_data()); await state.clear(); await m.answer('Регистрация завершена.\n'+profile_text(p),reply_markup=MENU)
++                    p=s.register(tg,role=role,**await state.get_data()); await state.clear(); await m.answer('Учебный аккаунт создан. Для входа в LexiFlow нажмите «Подключить приложение».\n\n'+profile_text(p),reply_markup=MENU)
+@@ -66 +66 @@
+-            if d=='code': await m.answer('Код привязки (10 минут, одноразовый). Не передавайте другим:\n'+s.issue_code(tg)); return
++            if d=='code': await m.answer('Код для входа в LexiFlow. Введите его только в приложении. Код одноразовый и действует 10 минут.\n\n'+s.issue_code(tg)); return
+@@ -85 +85 @@
+-            if d.startswith(('yes:','no:')): s.consent(tg,d.split(':')[1],d.startswith('yes:')); await m.answer('Запрос обработан.',reply_markup=MENU); return
++            if d.startswith(('yes:','no:')): s.consent(tg,d.split(':')[1],d.startswith('yes:')); await m.answer('Связь с преподавателем подтверждена.' if d.startswith('yes:') else 'Запрос отклонён.',reply_markup=MENU); return

@@ -1,0 +1,17 @@
+<resources>
+    <string name="personal_translation_note">Personal translation and note</string>
+    <string name="personal_edit_details">Edit translation and note</string>
+    <string name="article_level_label">CEFR level</string>
+    <string name="guest_profile_account">Account</string>
+    <string name="guest_telegram_connected">Telegram connected</string>
+    <string name="guest_subscription">Subscription</string>
+    <string name="guest_premium_offer_heading">Unlock more possibilities</string>
+    <string name="guest_premium_offer_plan">Your current plan — Free</string>
+    <string name="guest_premium_offer_body">Choose your exercise types and complete up to 30 tasks in a session.</string>
+    <string name="guest_premium_offer_teacher">Teachers with active Premium can access the teacher cabinet.</string>
+    <string name="guest_premium_try">Try Premium</string>
+    <string name="guest_premium_until">Active until %1$s</string>
+    <string name="teacher_new_collection">Create a new collection</string>
+    <string name="teacher_no_saved_words">Your vocabulary is empty for this language. You can copy an editorial collection.</string>
+    <string name="no_learned_words">No learned words yet.</string>
+</resources>

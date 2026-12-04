@@ -2,7 +2,7 @@
     <string name="quiz_incorrect">Incorrect</string>
     <string name="guest_no_students">No students are connected yet. Students can send an invitation from their profile.</string>
     <string name="guest_no_assignments">No assignments yet.</string>
-    <string name="teacher_open_editorial">Browse editorial collections</string>
+    <string name="teacher_open_editorial">Editorial collections</string>
     <string name="curated_collections">Editorial collections</string>
     <string name="home_all_collections">All personal collections</string>
     <string name="short_noun">n.</string>
@@ -16,11 +16,10 @@
     <string name="short_particle">part.</string>
     <string name="rank_information">Levels and ranks</string>
     <string name="rank_general_description">Your overall vocabulary level is based on the total number of known words across languages.</string>
-    <string name="rank_multilingual_description">Your multilingual level is based on your known words in the language where you have made the second-most progress.</string>
+    <string name="rank_multilingual_description">The first multilingual rank requires at least five known words in each of two languages. Progress counts the known words in your second-strongest language.</string>
     <string name="current_streak_caption">Current streak</string>
     <string name="best_streak_caption">Best streak</string>
     <string name="progress_tasks_value">Exercises completed: %1$d</string>
-    <string name="teacher_no_decks_title">You have no collections for this language yet</string>
     <string name="teacher_no_editor_decks">Editorial collections are unavailable for this language.</string>
     <string name="interface_language">Interface language</string>
     <string name="interface_russian">Русский</string>

@@ -235,8 +235,8 @@ public abstract class PersonalDatabase extends RoomDatabase {
 
         @Query("SELECT id FROM saved WHERE entryId=:entry AND senseId=:sense")
         public abstract long savedId(String entry,String sense);
-        @Query("SELECT note FROM saved WHERE entryId=:entry AND senseId=:sense")
-        public abstract String savedNote(String entry,String sense);
+        @Query("SELECT * FROM saved WHERE entryId=:entry AND senseId=:sense LIMIT 1")
+        public abstract Saved exactSaved(String entry,String sense);
 
         @Query("SELECT EXISTS(SELECT 1 FROM cards WHERE savedId=:saved)")
         public abstract boolean hasStudyCard(long saved);

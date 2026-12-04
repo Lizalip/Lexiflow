@@ -14,11 +14,10 @@
     <string name="short_particle">част.</string>
     <string name="rank_information">Уровни и статусы</string>
     <string name="rank_general_description">Общий уровень изучения слов. Он зависит от общего числа известных слов во всех языках.</string>
-    <string name="rank_multilingual_description">Уровень изучения нескольких языков. Для него учитывается число известных слов во втором по прогрессу языке.</string>
+    <string name="rank_multilingual_description">Первый многоязычный статус требует минимум пяти известных слов в каждом из двух языков. Прогресс определяется числом известных слов во втором по этому показателю языке.</string>
     <string name="current_streak_caption">Текущая серия</string>
     <string name="best_streak_caption">Лучшая серия</string>
     <string name="progress_tasks_value">Заданий выполнено: %1$d</string>
-    <string name="teacher_no_decks_title">У вас пока нет подборок для этого языка</string>
     <string name="teacher_no_editor_decks">Подборки от редакции для этого языка пока недоступны.</string>
     <string name="interface_language">Язык интерфейса</string>
     <string name="interface_russian">Русский</string>

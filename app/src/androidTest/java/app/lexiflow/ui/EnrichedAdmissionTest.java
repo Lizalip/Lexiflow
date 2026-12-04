@@ -72,6 +72,7 @@ public class EnrichedAdmissionTest {
             }
             try {
                 await(() -> onActivity(scenario,model -> model.availableStatisticsLanguages().size()==5));
+                capture("home-demo");
                 for (var sample : SAMPLES) {
                     var hit = hit(dictionary,sample);
                     var sense = ArticleDisplay.selectedSense(dictionary.entry(hit.entryId()),sample.sense());
@@ -197,6 +198,14 @@ public class EnrichedAdmissionTest {
             try {
                 card = db.library().learn(saved(hit),now,sample.language());
                 saved = db.library().savedId(hit.entryId(),hit.senseId());
+                var sibling = new PersonalDatabase.Saved();
+                sibling.entryId = hit.entryId();
+                sibling.senseId = "isolated-sibling";
+                sibling.spelling = hit.spelling();
+                sibling.answer = "дневное время";
+                db.library().save(sibling,sample.language());
+                assertEquals(1,db.library().edit(saved,"Личный вариант","Точная заметка"));
+                assertTrue(db.library().exactSaved(hit.entryId(),sibling.senseId).custom.isEmpty());
                 session = db.study().startSession(sample.language(),now);
             } finally { db.close(); }
             var word = new QuizSession.Word(card,saved,now,0,sample.word(),sample.language(),true,
@@ -224,8 +233,53 @@ public class EnrichedAdmissionTest {
                 scenario.onActivity(activity -> renderWith(activity,probe,modelField,render));
                 contains(target.getString(R.string.quiz_incorrect));
                 checkArticle(sample,false);
+                contains("Личный вариант");
+                contains("Точная заметка");
+                onView(withText(R.string.personal_edit_details)).perform(scrollTo(),click());
+                onView(withId(R.id.edit_saved_translation)).check(matches(withText("Личный вариант")));
+                capture("personal-editor");
+                onView(withId(R.id.edit_saved_translation)).perform(replaceText(""),closeSoftKeyboard());
+                onView(withText(R.string.save)).perform(click());
+                await(() -> {
+                    var updated = new java.util.concurrent.atomic.AtomicBoolean();
+                    test.runOnMainSync(() -> updated.set(probe.answerArticle().personalEntry().custom.isEmpty()));
+                    return updated.get();
+                });
+                var reopened = PersonalDatabase.open(isolated);
+                try {
+                    var item = reopened.library().exactSaved(hit.entryId(),hit.senseId());
+                    assertEquals("",item.custom);
+                    assertEquals("Точная заметка",item.note);
+                    assertEquals(sample.translation(),item.answer);
+                } finally { reopened.close(); }
+                scenario.onActivity(activity -> renderWith(activity,probe,modelField,render));
                 contains(sample.definition());
                 capture("incorrect-answer-es");
+                onView(withId(R.id.study_next)).perform(click());
+                await(() -> {
+                    var finished = new java.util.concurrent.atomic.AtomicBoolean();
+                    test.runOnMainSync(() -> finished.set(quiz.finished() && quiz.saved()));
+                    return finished.get();
+                });
+                scenario.onActivity(activity -> renderWith(activity,probe,modelField,render));
+                onView(withText(R.string.open_progress)).perform(scrollTo()).check(matches(isDisplayed()));
+                capture("session-result");
+                test.runOnMainSync(() -> {
+                    probe.open(Screen.REVIEW);
+                    probe.startFlashcards();
+                });
+                await(() -> {
+                    var ready = new java.util.concurrent.atomic.AtomicBoolean();
+                    test.runOnMainSync(() -> ready.set(probe.flashcards()!=null && probe.flashcards().current()!=null));
+                    return ready.get();
+                });
+                scenario.onActivity(activity -> renderWith(activity,probe,modelField,render));
+                capture("flashcard-front");
+                onView(withText(R.string.editorial_flip)).perform(scrollTo(),click());
+                onView(withText(R.string.flashcards_show_word)).check(matches(isDisplayed()));
+                capture("flashcard-back");
+                onView(withText(R.string.editorial_again)).perform(click());
+                onView(withText(R.string.editorial_next_card)).perform(click());
             } finally {
                 scenario.onActivity(activity -> renderWith(activity,model(activity),modelField,render));
             }
@@ -261,7 +315,7 @@ public class EnrichedAdmissionTest {
         onView(withText(containsString(text))).perform(scrollTo()).check(matches(isDisplayed()));
     }
 
-    private static void capture(String label) throws Exception {
+    static void capture(String label) throws Exception {
         if (!"true".equals(InstrumentationRegistry.getArguments().getString("enrichedScreenshots"))) return;
         var directory = new File(context().getExternalFilesDir(null),"enriched-evidence");
         assertTrue(directory.isDirectory() || directory.mkdirs());

@@ -196,12 +196,11 @@
     <string name="sense_title">Значение %1$d</string>
     <string name="article_meanings">Значения и переводы</string>
     <item type="id" name="article_transcriptions" />
-    <string name="article_definition">Definition</string>
+    <string name="article_definition">Определение</string>
     <string name="article_variants">Варианты перевода: %1$s</string>
     <string name="article_other_translations">Другие переводы</string>
     <string name="article_pronunciations">Варианты произношения:</string>
     <string name="article_show_pronunciations">Все варианты произношения</string>
-    <string name="article_level">Уровень CEFR: %1$s</string>
     <string name="article_more">Подробнее</string>
     <string name="add_word">Добавить в словарь</string>
     <string name="word_in_vocabulary">В моём словаре</string>

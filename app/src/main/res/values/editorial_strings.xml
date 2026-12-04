@@ -53,12 +53,9 @@
     <string name="editorial_study_tasks">Заданий</string>
     <string name="editorial_calendar_previous">Предыдущий месяц</string>
     <string name="editorial_calendar_next">Следующий месяц</string>
-    <string name="editorial_calendar_empty">В этом месяце пока нет учебных ответов.</string>
     <string name="editorial_learned_filter">Изучено</string>
     <string name="editorial_learning_filter">Изучаю</string>
     <string name="editorial_word_actions">Действия со словом «%1$s»</string>
-    <string name="editorial_personal_note">Моя заметка</string>
-    <string name="editorial_calendar_legend">Ответов за день · 1–3, 4–9, 10–19, 20 и более</string>
     <string name="editorial_teacher_totals">Учеников — %1$d · активных заданий — %2$d</string>
     <string name="editorial_teacher_choose">Подборки · %1$s</string>
     <string name="editorial_assignment_waiting">Ожидается прогресс · значений %1$d</string>

@@ -4,7 +4,7 @@
     android:orientation="vertical" android:gravity="center_horizontal"
     android:paddingVertical="@dimen/space_medium">
     <androidx.appcompat.widget.AppCompatImageView android:id="@+id/summary_picture"
-        android:layout_width="112dp" android:layout_height="112dp"
+        android:layout_width="152dp" android:layout_height="152dp"
         android:src="@drawable/lf_rank_01" android:scaleType="fitCenter"
         android:importantForAccessibility="no" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"

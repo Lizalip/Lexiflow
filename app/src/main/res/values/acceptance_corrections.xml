@@ -1,0 +1,17 @@
+<resources>
+    <string name="personal_translation_note">Личный перевод и заметка</string>
+    <string name="personal_edit_details">Редактировать перевод и заметку</string>
+    <string name="article_level_label">Уровень CEFR</string>
+    <string name="guest_profile_account">Аккаунт</string>
+    <string name="guest_telegram_connected">Telegram подключён</string>
+    <string name="guest_subscription">Подписка</string>
+    <string name="guest_premium_offer_heading">Откройте больше возможностей</string>
+    <string name="guest_premium_offer_plan">Ваш текущий план — Free</string>
+    <string name="guest_premium_offer_body">Настраивайте занятия под себя, выбирайте типы заданий и выполняйте до 30 заданий за занятие.</string>
+    <string name="guest_premium_offer_teacher">Кабинет доступен преподавателям с активным Premium.</string>
+    <string name="guest_premium_try">Попробовать Premium</string>
+    <string name="guest_premium_until">Действует до %1$s</string>
+    <string name="teacher_new_collection">Создать новую подборку</string>
+    <string name="teacher_no_saved_words">В личном словаре пока нет слов на этом языке. Можно скопировать подборку от редакции.</string>
+    <string name="no_learned_words">Пока нет выученных слов.</string>
+</resources>

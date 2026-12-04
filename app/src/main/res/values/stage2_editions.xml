@@ -41,7 +41,6 @@
     <string name="guest_teacher_premium_required">Для кабинета нужен аккаунт преподавателя с активным Premium.</string>
     <string name="demo_teacher_student">Демонстрационный ученик</string>
     <string name="demo_teacher_notice">Локальная симуляция. Назначения и прогресс видны только в этом сеансе приложения.</string>
-    <string name="demo_teacher_starter">Назначить готовую подборку</string>
     <string name="demo_teacher_practice">Пройти как демонстрационный ученик</string>
     <string name="demo_teacher_progress">Обновить демонстрационный прогресс</string>
     <string name="guest_invite">Поделиться приглашением для преподавателя</string>
@@ -57,11 +56,11 @@
     <string name="guest_assignment_language">Язык: %1$s</string>
     <string name="guest_assignment_student">Ученик: %1$s</string>
     <string name="guest_assignment_teacher">Преподаватель: %1$s</string>
-    <string name="guest_assignment_words">Слова в назначении</string>
+    <string name="guest_assignment_words">Слова в подборке</string>
     <string name="guest_assignment_practice">Начать занятие</string>
     <string name="guest_sync_progress">Отправить число усвоенных значений</string>
-    <string name="guest_revoke_assignment">Отозвать назначение</string>
-    <string name="guest_revoke_assignment_confirm">Закрыть доступ к этому назначению?</string>
+    <string name="guest_revoke_assignment">Отменить задание</string>
+    <string name="guest_revoke_assignment_confirm">Отменить задание и закрыть к нему доступ ученика?</string>
     <string-array name="demo_roles">
         <item>Ученик</item>
         <item>Преподаватель</item>

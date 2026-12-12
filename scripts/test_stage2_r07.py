@@ -16,6 +16,7 @@ def test_operator_entitlement_and_consented_assignment(tmp_path):
     api = TestClient(create_app(service))
     teacher = service.register(100, 'Test', 'Teacher', None, None, 'teacher')
     service.register(101, 'Test', 'Student', None, None, 'student')
+    service.register(102, 'Test', 'Unlinked', None, None, 'student')
 
     def exchange(code):
         return api.post('/v1/auth/exchange', json={'code': code})
@@ -52,15 +53,33 @@ def test_operator_entitlement_and_consented_assignment(tmp_path):
                                     target_lang='en', package_sha256=package, items=[item])).json()
     assert assignment['progress']['mastered_count'] is None
     assert api.get('/v1/assignments', headers=learner).json()[0]['items'] == [item]
+    assert set(assignment) == {'id', 'link_id', 'title', 'target_lang', 'package_sha256', 'items', 'progress'}
+    unlinked = bearer(exchange(service.issue_code(102)))
+    assert api.get('/v1/assignments', headers=unlinked).json() == []
     endpoint = f"/v1/assignments/{assignment['id']}/progress"
-    progress = dict(mastered_count=1, revision=1, package_sha256=package)
-    assert api.put(endpoint, headers=staff, json=progress).status_code == 403
-    assert api.put(endpoint, headers=learner, json=progress).json()['mastered_count'] == 1
-    assert api.get('/v1/assignments', headers=staff).json()[0]['progress']['mastered_count'] == 1
+    zero = dict(mastered_count=0, revision=1, package_sha256=package)
+    assert api.put(endpoint, headers=staff, json=zero).status_code == 403
+    assert api.put(endpoint, headers=unlinked, json=zero).status_code in (403, 404)
+    assert api.put(endpoint, headers=learner, json=dict(zero, package_sha256='0'*64)).status_code == 409
+    assert api.put(endpoint, headers=learner, json=zero).json()['mastered_count'] == 0
+    assert restarted_api.get('/v1/assignments', headers=staff).json()[0]['progress']['mastered_count'] == 0
+    progress = dict(zero, mastered_count=1, revision=2)
+    assert restarted_api.put(endpoint, headers=learner, json=progress).json()['mastered_count'] == 1
+    assert restarted_api.get('/v1/assignments', headers=staff).json()[0]['progress']['mastered_count'] == 1
+    assert api.post(f"/v1/assignments/{assignment['id']}/revoke", headers=staff).status_code == 200
+    assert api.get('/v1/assignments', headers=learner).json() == []
+    assert api.put(endpoint, headers=learner, json=progress).status_code == 404
+    second = api.post('/v1/assignments', headers=staff,
+                      json=dict(client_request_id='second', link_id=link, title='Second',
+                                target_lang='en', package_sha256=package, items=[item])).json()
+    assert api.post(f'/v1/links/{link}/revoke', headers=learner).status_code == 200
+    assert api.get('/v1/assignments', headers=learner).json() == []
+    assert api.put(f"/v1/assignments/{second['id']}/progress", headers=learner,
+                   json=zero).status_code in (403, 404)
     set_entitlement(service, teacher['account_id'], 0)
     assert api.get('/v1/me', headers=staff).json()['entitlement']['tier'] == 'free'
     assert api.get('/v1/assignments', headers=learner).json() == []
-    assert api.post(f'/v1/links/{link}/revoke', headers=learner).status_code == 200
+    assert api.get('/v1/links', headers=staff).status_code == 403
     assert api.post('/v1/auth/logout', headers=staff).status_code == 200
     assert api.get('/v1/me', headers=staff).status_code == 401
 

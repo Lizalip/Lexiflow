@@ -1,14 +1,97 @@
 """Convert a separately pinned editorial return into an exact, still pending proposal."""
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import closing
 import hashlib
+import json
 from pathlib import Path
 import runpy
 
 ADMISSION = runpy.run_path(str(Path(__file__).with_name('admit-stage2-expansion.py')))
 USAGE = ADMISSION['USAGE']
 REVIEW_FIELDS = {'reviewer_decision', 'proposed_correction', 'reviewer_notes'}
+REVIEW = ADMISSION['REVIEW']
+require = ADMISSION['require']
+FIRST = 'a461bdc70f9cc3e106e631a3ceb561827cae5ca5621b41f3db487c201186021a'
+LEGACY = 'f5e128c400733e003267f330525e54b0e06acc7deb2be6ecbd038d74d1f5db78'
+LEGACY_CONTEXT = '2565d22c76f50cfff2f8e25105aa6adafdc505ce1bd1ec0b11742ff87506139f'
+
+
+def archive_input(path, pin, manifest_pin):
+    files = REVIEW['files'](path, pin)
+    require(REVIEW['digest'](files['manifest.json']) == manifest_pin, 'Wrong language manifest')
+    meta = json.loads(files['manifest.json'])
+    lang = meta['language']
+    raw = files['source-context.jsonl']
+    rows = REVIEW['jsonl'](raw)
+    _, table = REVIEW['csv_rows'](files[f'{lang}-review.csv'])
+    require(lang in REVIEW['LANGUAGES'] and set(meta['sources']) == {lang}
+            and len(rows) == meta['count'] > 0 and table.keys() == rows.keys()
+            and REVIEW['digest'](files['COPYING.txt']) == meta['sources'][lang]['license_sha256']
+            and meta['status'] == 'editorial-review-only' and meta['apk_allowed'] is False
+            and len(meta['batch_manifest_sha256']) == 64, 'Invalid archive inventory or license')
+    for sid, row in rows.items():
+        require(row['language'] == lang and table[sid] == {k:v for k,v in row.items() if k != 'source_context'},
+                'Archive CSV differs from immutable evidence')
+    return meta, rows, REVIEW['digest'](raw)
+
+
+def verify_lineage(origin, current, pins):
+    history = origin['additive_admissions']
+    now = current['additive_admissions']
+    require(now[:len(history)] == history and len(now) > len(history)
+            and now[len(history)]['rollback'] == pins
+            and all(item['decision'] == 'owner-approved' and item['usage'] == USAGE for item in now)
+            and all(current['attributions'].get(k) == v for k,v in origin['attributions'].items())
+            and all(current[k][:len(origin[k])] == origin[k] for k in ('policies','modifications')),
+            'Unrelated baseline or changed admission history')
+    ids = [sid for item in now for sid in item['sense_ids']]
+    require(len(ids) == len(set(ids)), 'Duplicate admission history')
+
+
+def verify_baseline(args, meta, current, db):
+    pins = meta.get('baseline') or {'manifest.json':FIRST,'dictionary.sqlite':
+        'c3ac4c625f78415bdc07d91e438046947cbffb9cd84f8f8e6a8cdf61a2a74c65'}
+    require(current['schema_version'] == 5 and current['editorial_admission']['decision'] == 'owner-approved'
+            and current['additive_admissions'], 'Expected approved additive baseline')
+    if pins['manifest.json'] == args.baseline_sha256:
+        require(pins['dictionary.sqlite'] == current['database_sha256'], 'Wrong source database')
+    else:
+        require(args.export_baseline, 'Rebase needs the immutable export baseline')
+        origin = ADMISSION['pinned'](args.export_baseline/'manifest.json',pins['manifest.json'])
+        require(ADMISSION['checksum'](args.export_baseline/'dictionary.sqlite') ==
+                origin['database_sha256'] == pins['dictionary.sqlite'], 'Export database differs')
+        verify_lineage(origin,current,pins)
+        ADMISSION['verify_preservation'](db,args.export_baseline)
+    return pins
+
+
+def verify_context(rows, sources, staging, archives, current):
+    # Check every row, including withheld and rejected rows, without assigning decisions.
+    for lang, src in sources.items():
+        group = {sid:r for sid,r in rows.items() if r['language'] == lang}
+        require(group and src['archive_sha256'] == ADMISSION['ARCHIVES'][src['pair']], 'Wrong source')
+        tei = ADMISSION['TEI']
+        license_bytes = tei['source_evidence'](staging,archives,src)
+        require(license_bytes.decode() == current['multilingual_admission']['languages'][lang]['license_text']
+                and any(p['source'] == f'FreeDict+WikDict ({lang.upper()}–RU)' and p['attribution']
+                        and p['snapshot'] == src['archive_sha256'] and p['source_url'] == src['release_url']
+                        and p['license_id'] == 'CC BY-SA 3.0' and p['terms_url'] == src['license_url']
+                        for p in current['policies']), 'Missing license or policy')
+        for sid, context, _ in tei['source_rows'](archives/src['archive'],src,list(group.values()),src['archive_sha256']):
+            row = group.pop(sid)
+            require(row['source_context'] == context and row['license'] == 'CC BY-SA 3.0'
+                    and row['source_url'] == src['release_url'] and all(row[k] == '' for k in REVIEW_FIELDS),
+                    'Changed TEI evidence or attribution')
+        require(not group, 'Missing TEI evidence')
+    require(set(sources) == {row['language'] for row in rows.values()}, 'Unexpected language')
+
+
+def select_return(canonical, decisions, partial):
+    require(decisions and decisions.keys() <= canonical.keys(), 'Empty or unknown return')
+    if not partial:
+        require(canonical.keys() == decisions.keys(), 'Missing decisions without --partial')
+    return {sid:canonical[sid] for sid in decisions}
 
 
 def load_rows(path, pin):
@@ -25,8 +108,8 @@ def separate(canonical, decisions, sources, existing):
     for sid, source in sorted(canonical.items()):
         record = decisions[sid]
         if not REVIEW_FIELDS <= record.keys() or any(
-                source.get(key) != value for key,value in record.items()
-                if key not in REVIEW_FIELDS | {'sense_id'}):
+                key not in source or source[key] != value for key,value in record.items()
+                if key not in REVIEW_FIELDS):
             raise ValueError(f'Immutable editorial evidence changed: {sid}')
         allowed = {key:record[key] for key in REVIEW_FIELDS}
         decision, correction, notes = (allowed[key] for key in ('reviewer_decision','proposed_correction','reviewer_notes'))
@@ -38,6 +121,8 @@ def separate(canonical, decisions, sources, existing):
         category = None
         if sid in existing:
             reason = 'existing-admission'
+        elif ' | ' in expected:
+            reason = 'requires-translation-level-review'
         elif decision == 'recommend_keep_contextual':
             category = 'source-attested-unchanged'
         elif decision == 'recommend_revise' and ADMISSION['REVIEW']['technical'](expected,correction,source['original_sense']):
@@ -74,30 +159,54 @@ def proposed_counts(rows, db):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('baseline','source-manifest','source-context','decisions','staging','archives','output'):
+    for name in ('baseline','decisions','staging','archives','output'):
         parser.add_argument('--'+name, type=Path, required=True)
-    for name in ('baseline','source-manifest','source-context','decisions'):
+    for name in ('source-manifest','source-context','archive','export-baseline'):
+        parser.add_argument('--'+name,type=Path)
+    parser.add_argument('--partial',action='store_true')
+    parser.add_argument('--archive-sha256')
+    parser.add_argument('--source-context-sha256')
+    for name in ('baseline','source-manifest','decisions'):
         parser.add_argument('--'+name+'-sha256', required=True)
     args = parser.parse_args()
     manifest = ADMISSION['pinned'](args.baseline/'manifest.json',args.baseline_sha256)
-    metadata = ADMISSION['pinned'](args.source_manifest,args.source_manifest_sha256)
+    if args.archive:
+        require(not args.source_context and not args.source_manifest and args.archive_sha256,
+                'Supply only the sealed original language archive')
+        metadata,canonical,args.source_context_sha256 = archive_input(
+            args.archive,args.archive_sha256,args.source_manifest_sha256)
+    else:
+        require(args.source_manifest_sha256 == LEGACY and args.source_context_sha256 == LEGACY_CONTEXT,
+                'Loose evidence is allowed only for pinned batch A')
+        metadata = ADMISSION['pinned'](args.source_manifest,args.source_manifest_sha256)
+        canonical = load_rows(args.source_context,args.source_context_sha256)
+        require(dict(Counter(r['language'] for r in canonical.values()))
+                == metadata['counts'], 'Legacy inventory mismatch')
     if metadata['apk_allowed'] is not False or metadata['status'] != 'editorial-review-only':
         raise ValueError('Input must be an editorial handoff')
-    canonical = load_rows(args.source_context,args.source_context_sha256)
     decisions = load_rows(args.decisions,args.decisions_sha256)
+    selected = select_return(canonical,decisions,args.partial)
     db_file = args.baseline/'dictionary.sqlite'
     if ADMISSION['checksum'](db_file) != manifest['database_sha256']:
         raise ValueError('Baseline SQLite differs from manifest')
     if any(any(row.get(key) for key in REVIEW_FIELDS) for row in canonical.values()):
         raise ValueError('Canonical source context must not contain review decisions')
     with closing(ADMISSION['connect'](db_file)) as db:
+        origin = verify_baseline(args,metadata,manifest,db)
+        verify_context(canonical,metadata['sources'],args.staging,args.archives,manifest)
         existing = {row[0] for row in db.execute('SELECT id FROM sense')}
-        proposed,excluded = separate(canonical,decisions,metadata['sources'],existing)
+        proposed,excluded = separate(selected,decisions,metadata['sources'],existing)
+        for row in proposed:
+            require(not db.execute('SELECT 1 FROM entry WHERE language=? AND spelling=?',
+                                   (row['language'],row['spelling'])).fetchone(),
+                    'Existing spelling needs separate enrichment review')
         counts = proposed_counts(proposed,db)
     proposal = dict(status='exact-id-proposal-pending-owner',apk_allowed=False,allowed_use=USAGE,
                     baseline={'manifest.json':args.baseline_sha256,'dictionary.sqlite':manifest['database_sha256']},
                     sources=metadata['sources'], counts=counts, proposed_senses=len(proposed), records=proposed,
-                    inputs=dict(source_manifest_sha256=args.source_manifest_sha256,
+                    inputs=dict(export_baseline=origin,archive_sha256=args.archive_sha256,
+                                pending_ids=sorted(canonical.keys()-selected.keys()),
+                                source_manifest_sha256=args.source_manifest_sha256,
                                 source_context_sha256=args.source_context_sha256, decisions_sha256=args.decisions_sha256))
     if proposed:
         ADMISSION['verify_sources'](proposal,args.staging,args.archives,manifest)

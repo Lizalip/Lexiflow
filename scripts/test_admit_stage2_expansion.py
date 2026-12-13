@@ -14,6 +14,43 @@ BATCH = runpy.run_path(str(Path(__file__).with_name('prepare-stage2-additive-bat
 
 
 class AdditiveAdmissionTest(unittest.TestCase):
+    def test_partial_is_explicit_and_never_extends_scope(self):
+        select = BATCH['select_return']
+        rows = {'de':1,'es':2}
+        self.assertEqual({'de':1},select(rows,{'de':{}},True))
+        for decisions,partial in (({},True),({'fr':{}},True),({'es':{}},False)):
+            with self.assertRaises(ValueError):
+                select(rows,decisions,partial)
+
+    def test_independent_language_rebase(self):
+        pins = {'manifest.json':'first','dictionary.sqlite':'base'}
+        first = dict(decision='owner-approved',usage=ADMISSION['USAGE'],sense_ids=['old'])
+        original = dict(additive_admissions=[first],attributions={'id':[1]},policies=[],modifications=[])
+        de = dict(first,sense_ids=['de'],rollback=pins)
+        current = dict(original,additive_admissions=[first,de])
+        verify = BATCH['verify_lineage']
+        verify(original,current,pins)
+        for change in (dict(attributions={}),dict(additive_admissions=[de]),
+                       dict(additive_admissions=[first,dict(de,sense_ids=['old'])]),
+                       dict(additive_admissions=[first,dict(de,rollback={})])):
+            with self.assertRaises(ValueError):
+                verify(original,dict(current,**change),pins)
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.executescript('CREATE TABLE entry(id,language,spelling); INSERT INTO entry VALUES(1,"de","A");')
+            es = dict(language='es',entry_id=2,spelling='A',proposed_translation='а',category='source')
+            self.assertEqual(1,BATCH['proposed_counts']([es],db)['es']['new_spellings'])
+            db.execute('INSERT INTO entry VALUES(2,"es","A")')
+            self.assertEqual(0,BATCH['proposed_counts']([es],db)['es']['new_spellings'])
+
+    def test_invalid_return_or_multi_subset_never_approved(self):
+        row = dict(sense_id='a',translations='он | она',original_sense='x')
+        d = dict(sense_id='a',reviewer_decision='recommend_revise',proposed_correction='он',reviewer_notes='test')
+        self.assertFalse(BATCH['separate']({'a':row},{'a':d},{},set())[0])
+        for change in (dict(original_sense='y'),dict(reviewer_decision='accept'),dict(reviewer_notes=''),
+                       dict(proposed_correction=''),dict(unrecognized=None)):
+            with self.assertRaises(ValueError):
+                BATCH['separate']({'a':row},{'a':dict(d,**change)},{},set())
+
     def test_bad_fingerprint_and_conflicting_reviewer_rows(self):
         with TemporaryDirectory() as working:
             path = Path(working)/'return.jsonl'

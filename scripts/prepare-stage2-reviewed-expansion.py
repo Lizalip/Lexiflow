@@ -324,7 +324,7 @@ def next_batch(data, destination, manifest, old_senses, old_spellings, per_langu
     return sizes, pools
 
 
-def language_archives(directory):
+def language_archives(directory, *, instructions=None, schema=None):
     base = json.loads((directory/'manifest.json').read_bytes())
     base_pin = digest((directory/'manifest.json').read_bytes())
     contexts = defaultdict(list)
@@ -340,17 +340,23 @@ def language_archives(directory):
     write_json(directory/'inventory.json',dict(records=inventory))
     archive_inventory = {}
     for lang in LANGUAGES:
+        if lang not in base['counts']:
+            continue
         rows = contexts[lang]
         require(len(rows) == base['counts'][lang], 'Language archive count differs')
         payload = {
             f'{lang}-review.csv':(directory/f'{lang}-review.csv').read_bytes(),
             'source-context.jsonl':''.join(rows).encode('utf-8'),
             'COPYING.txt':(directory/f'{lang}-COPYING.txt').read_bytes(),
-            'README_RU.md':REVIEW_INSTRUCTIONS.encode('utf-8'),
+            'README_RU.md':(instructions or REVIEW_INSTRUCTIONS).encode('utf-8'),
         }
         lang_manifest = dict(status='editorial-review-only',apk_allowed=False,language=lang,
                              count=len(rows),baseline=base['baseline'],batch_manifest_sha256=base_pin,
                              sources={lang:base['sources'][lang]})
+        if 'category' in base:
+            lang_manifest['category'] = base['category']
+        if schema:
+            payload['decision-schema.json'] = (json.dumps(schema,ensure_ascii=False,indent=2)+'\n').encode()
         payload['manifest.json'] = (json.dumps(lang_manifest,ensure_ascii=False,indent=2)+'\n').encode('utf-8')
         payload['SHA256SUMS.txt'] = ''.join(f'{digest(blob)}  {name}\n' for name,blob in sorted(payload.items())).encode('ascii')
         path = directory/f'lexiflow-stage2-review-{lang}.zip'

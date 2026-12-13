@@ -101,7 +101,7 @@ def load_rows(path, pin):
     return ADMISSION['REVIEW']['jsonl'](source)
 
 
-def separate(canonical, decisions, sources, existing):
+def separate(canonical, decisions, sources, existing, held=()):
     if canonical.keys() != decisions.keys():
         raise ValueError('Editorial return has missing or additional IDs')
     candidates, excluded = [], []
@@ -121,6 +121,8 @@ def separate(canonical, decisions, sources, existing):
         category = None
         if sid in existing:
             reason = 'existing-admission'
+        elif sid in held:
+            reason = 'historical-review-overlap'
         elif ' | ' in expected:
             reason = 'requires-translation-level-review'
         elif decision == 'recommend_keep_contextual':
@@ -195,7 +197,10 @@ def main():
         origin = verify_baseline(args,metadata,manifest,db)
         verify_context(canonical,metadata['sources'],args.staging,args.archives,manifest)
         existing = {row[0] for row in db.execute('SELECT id FROM sense')}
-        proposed,excluded = separate(selected,decisions,metadata['sources'],existing)
+        held = ADMISSION['pinned'](Path('research/data/review/stage2-coverage-inventory-01/hold.json'),
+            '81f752b78a96c148be10726fe9d4a40ab5bc55ab27fdf09f18a8088140f7fefb')
+        require(metadata.get('category','conservative') == 'conservative', 'Research pilot cannot be proposed')
+        proposed,excluded = separate(selected,decisions,metadata['sources'],existing,held)
         for row in proposed:
             require(not db.execute('SELECT 1 FROM entry WHERE language=? AND spelling=?',
                                    (row['language'],row['spelling'])).fetchone(),

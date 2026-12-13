@@ -15,6 +15,20 @@ BATCH = runpy.run_path(str(Path(__file__).with_name('prepare-stage2-additive-bat
 
 
 class AdditiveAdmissionTest(unittest.TestCase):
+    def test_return_csv_must_match_source_and_decision_file(self):
+        reconcile = runpy.run_path(str(Path(__file__).with_name('prepare-stage2-batch-b.py')))['reconcile']
+        source = dict(sense_id='fixture',original_sense='source:1',translations='текст',source_context={})
+        decision = dict(sense_id='fixture',reviewer_decision='needs_review',reviewer_notes='test',
+                        proposed_correction='')
+        row = dict(decision,original_sense='source:1',translations='текст')
+        reconcile({'fixture':source},{'fixture':row},{'fixture':decision})
+        for edit in (dict(translations='изменено'),dict(original_sense='source:2'),
+                     dict(reviewer_decision='recommend_keep_contextual'),dict(reviewer_notes='different')):
+            with self.assertRaises(ValueError):
+                reconcile({'fixture':source},{'fixture':dict(row,**edit)},{'fixture':decision})
+        with self.assertRaises(ValueError):
+            reconcile({'fixture':source},{},{'fixture':decision})
+
     def test_return_fragments_disjoint(self):
         merge = BATCH['merge_returns']
         self.assertEqual({'a':1,'b':2},merge([{'a':1},{'b':2}]))

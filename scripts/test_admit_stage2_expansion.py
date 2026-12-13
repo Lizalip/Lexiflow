@@ -1,0 +1,86 @@
+import copy
+from contextlib import closing
+from pathlib import Path
+import runpy
+import sqlite3
+import unittest
+
+
+ADMISSION = runpy.run_path(str(Path(__file__).with_name('admit-stage2-expansion.py')))
+BATCH = runpy.run_path(str(Path(__file__).with_name('prepare-stage2-additive-batch.py')))
+
+
+class AdditiveAdmissionTest(unittest.TestCase):
+    def test_return_preserves_scope_and_keeps_semantic_revisions_separate(self):
+        separate = BATCH['separate']
+        source = dict(sense_id='fixture',language='es',translations='перевод',
+                      original_sense='fixture:1:1',original_parent='')
+        policy = dict(title=[],credits=[],source_description=[])
+        change = dict(sense_id='fixture',reviewer_decision='recommend_revise',
+                      reviewer_notes='semantic change',proposed_correction='другое слово')
+        proposed,excluded = separate({'fixture':source},{'fixture':change},{'es':policy},set())
+        self.assertEqual([],proposed)
+        self.assertEqual('semantic-revision',excluded[0]['reason'])
+        _,excluded = separate({'fixture':source},{'fixture':change},{'es':policy},{'fixture'})
+        self.assertEqual('existing-admission',excluded[0]['reason'])
+        with self.assertRaisesRegex(ValueError,'Immutable'):
+            separate({'fixture':source},{'fixture':dict(change,translations='подмена')},{'es':policy},set())
+        with self.assertRaisesRegex(ValueError,'missing'):
+            separate({'fixture':source},{},{'es':policy},set())
+
+    def test_owner_approval_binds_batch_baseline_and_internal_use(self):
+        approval = dict(owner='Test owner', decision='owner-approved', date='2026-12-12',
+                        response='approved', usage='internal-research-apk', scope='all-proposed-senses',
+                        proposal_sha256='a'*64, baseline_manifest_sha256='b'*64)
+        validate = ADMISSION['approval_scope']
+        validate(approval,'a'*64,'b'*64)
+        for field in ('decision','usage','scope','proposal_sha256','baseline_manifest_sha256'):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate(dict(approval, **{field:'different'}),'a'*64,'b'*64)
+
+    def test_technical_normalization_excludes_semantic_or_accent_changes(self):
+        validate = ADMISSION['verify_decision']
+        good = dict(sense_id='fixture', category='unambiguous-technical-correction',
+                    reviewer_decision='recommend_revise', proposed_usage='internal-research-apk',
+                    approval='pending-owner', already_in_v5=False, source_locator='fixture:1:1',
+                    original_russian_translation='cло́во | сло́во',
+                    proposed_translation='сло́во', proposed_correction='сло́во')
+        validate(good)
+        for modified in ('слово','фраза','сло́во | сло́во'):
+            with self.subTest(modified=modified), self.assertRaises(ValueError):
+                validate(dict(good,proposed_translation=modified,proposed_correction=modified))
+        with self.assertRaises(ValueError):
+            validate(dict(good,already_in_v5=True))
+
+    def test_additive_insert_preserves_existing_rows_and_rolls_back_duplicates(self):
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.executescript('''
+                CREATE TABLE entry(id TEXT PRIMARY KEY,spelling TEXT,pos TEXT,search_key TEXT,
+                                   attribution_id TEXT,language TEXT);
+                CREATE TABLE sense(id TEXT PRIMARY KEY,entry_id TEXT,position INTEGER,attribution_id TEXT,
+                                   pos TEXT,parent_sense_id TEXT);
+                CREATE TABLE translation(id INTEGER PRIMARY KEY,sense_id TEXT,wording TEXT,search_key TEXT,
+                                         attribution_id TEXT,origin_attribution_id TEXT,language TEXT);
+                INSERT INTO entry VALUES ('known','Hof','n','hof','old-credit','de');
+                INSERT INTO sense VALUES ('old-sense','known',1,'old-credit','n',NULL);
+                INSERT INTO translation VALUES (42,'old-sense','двор','двор','old-credit','old-credit','ru');
+            ''')
+            policy = dict(snapshot='a'*64)
+            manifest = dict(attributions={},policies=[policy],modifications=[])
+            source = dict(entry_id='known',sense_id='new-sense',language='de',spelling='Hof',pos='n',
+                          source_locator='fixture:1:2',parent_locator='',category='source-attested-unchanged',
+                          proposed_translation='усадьба')
+            proof = {'new-sense':(source,policy,'n')}
+            with db:
+                counts = ADMISSION['insert_rows'](db,manifest,proof)
+            self.assertEqual({'de': dict(senses=1,new_entries=0,new_spellings=0,proposed_translations=1,technical=0)}, counts)
+            self.assertEqual([(42,'old-sense','двор'),(43,'new-sense','усадьба')],
+                             db.execute('SELECT id,sense_id,wording FROM translation ORDER BY id').fetchall())
+            self.assertEqual([(1,), (2,)], db.execute('SELECT position FROM sense ORDER BY position').fetchall())
+            with self.assertRaisesRegex(ValueError,'already admitted'), db:
+                ADMISSION['insert_rows'](db,copy.deepcopy(manifest),proof)
+            self.assertEqual(2,db.execute('SELECT count(*) FROM sense').fetchone()[0])
+
+
+if __name__ == '__main__':
+    unittest.main()

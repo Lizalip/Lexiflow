@@ -79,7 +79,8 @@ if (isolatedRuntimeCheck) {
             else -> if (researchCheck) "researchcheck-build" else "research-build"
         }
     }
-    layout.buildDirectory.set(rootProject.layout.projectDirectory.dir(".gradle/$output/app"))
+    val buildOutput = if (expansionApproval == null) output else "additive-$output"
+    layout.buildDirectory.set(rootProject.layout.projectDirectory.dir(".gradle/$buildOutput/app"))
 }
 
 android {

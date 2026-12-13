@@ -163,7 +163,33 @@ def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
 
 
-def next_batch(data, destination, manifest, old_senses, old_spellings):
+def pending_inventory(specs):
+    senses, spellings = set(), set()
+    for spec in specs:
+        filename, separator, pin = spec.rpartition('=')
+        require(bool(separator and filename) and re.fullmatch('[0-9a-f]{64}',pin),
+                'Use path=sha256 for each prior batch inventory')
+        path = Path(filename)
+        raw = path.read_bytes()
+        require(digest(raw) == pin, f'Prior batch fingerprint differs: {path.name}')
+        if path.suffix.casefold() == '.jsonl':
+            rows = jsonl(raw).values()
+        else:
+            rows = json.loads(raw)['records']
+        seen = set()
+        for row in rows:
+            sid = row['sense_id']
+            language, spelling = row['language'], row['spelling']
+            require(sid not in seen and language in LANGUAGES and isinstance(spelling,str) and spelling,
+                    f'Invalid or repeated row in prior batch: {path.name}')
+            seen.add(sid)
+            spellings.add((language,spelling))
+        require(seen, f'Empty prior batch: {path.name}')
+        senses.update(seen)
+    return senses,spellings
+
+
+def next_batch(data, destination, manifest, old_senses, old_spellings, per_language, prior_batches):
     review = data / 'review'
     def checked(folder, name, pin):
         found = list((review / folder).rglob(name))
@@ -175,16 +201,19 @@ def next_batch(data, destination, manifest, old_senses, old_spellings):
                     'cb1f2af2b50a59f4d1ea0474b7b61f52e605f6ab0e121fc6baf5d2f79207d293')
     reviewed = checked('LexiFlow_Stage2_Dictionary_Expansion_final', 'combined-2523-unique-review-register.csv',
                        'cdf5b6009e2f7a48766910c4ec22db16497cd4e3918e7fef97c18bd060efd73e')
+    pending_senses, pending_spellings = pending_inventory(prior_batches)
+    unavailable_senses = reviewed.keys() | old_senses | pending_senses
+    unavailable_spellings = old_spellings | pending_spellings
     extractor = runpy.run_path(str(Path(__file__).with_name('export-stage2-editorial-handoff.py')))
     destination.mkdir()
     sizes = {}
     pools = {}
     with (destination / 'source-context.jsonl').open('w', encoding='utf-8', newline='\n') as contexts:
         for lang in LANGUAGES:
-            ordered = sorted((r for sid, r in audit.items() if sid not in reviewed and sid not in old_senses
+            ordered = sorted((r for sid, r in audit.items() if sid not in unavailable_senses
                               and r['language'] == lang and r['priority'] == 'P2_metadata_context'
                               and r['pos'] and ' | ' not in r['translations']
-                              and (lang, r['spelling']) not in old_spellings
+                              and (lang, r['spelling']) not in unavailable_spellings
                               and (r['direct_definitions_unreviewed'] or len(re.findall(
                                   r'\b[a-z]{3}-rus:2025\.11\.23:\d+(?::\d+)+ · ',
                                   r['child_definitions_unreviewed'])) == 1)),
@@ -193,7 +222,7 @@ def next_batch(data, destination, manifest, old_senses, old_spellings):
             for row in ordered:
                 pool.setdefault(row['spelling'], row)
             pools[lang] = len(pool)
-            chosen = list(pool.values())[:150]
+            chosen = list(pool.values())[:per_language]
             sizes[lang] = len(chosen)
             source = manifest['sources'][lang]
             archives = data / 'interim/stage2-r01-freedict'
@@ -227,7 +256,13 @@ def main():
     parser.add_argument('--handoff', type=Path, default=Path('artifacts/LexiFlow_Stage2_Editorial_Handoff.zip'))
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--next-batch', action='store_true')
+    parser.add_argument('--per-language',type=int)
+    parser.add_argument('--exclude-batch',action='append',default=[],metavar='PATH=SHA256')
     args = parser.parse_args()
+    if (args.per_language is not None or args.exclude_batch) and not args.next_batch:
+        parser.error('Batch selection requires --next-batch')
+    if args.per_language is not None and args.per_language < 1:
+        parser.error('--per-language must be positive')
     review = args.data / 'review'
     original = files(args.handoff, ORIGINAL)
     returned_folder = review / 'LexiFlow_Stage2_Editorial_Review_return'
@@ -273,7 +308,8 @@ def main():
     write_json(args.output / 'excluded.json', exclusions)
     if args.next_batch:
         result['next_batch'], result['screened_candidate_spellings'] = next_batch(
-            args.data, args.output / 'next-editorial-batch', manifest, old_senses, old_spellings)
+            args.data, args.output / 'next-editorial-batch', manifest, old_senses, old_spellings,
+            args.per_language or 150,args.exclude_batch)
     write_json(args.output / 'summary.json', result)
     print(json.dumps({key: value for key,value in result.items() if key != 'sources'}, ensure_ascii=False, indent=2))
 

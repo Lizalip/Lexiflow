@@ -51,6 +51,7 @@ research/data/interim/
 /artifacts/stage2-release-freeze/
 /artifacts/stage2-enriched-final/
 /artifacts/stage2-defence-release/
+/artifacts/stage2-first-additive-expansion/
 /artifacts/LexiFlow_Stage2_Editorial_Handoff.zip
 local.properties
 .idea/

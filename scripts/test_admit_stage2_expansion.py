@@ -1,8 +1,11 @@
 import copy
 from contextlib import closing
+import hashlib
+import json
 from pathlib import Path
 import runpy
 import sqlite3
+from tempfile import TemporaryDirectory
 import unittest
 
 
@@ -11,6 +14,42 @@ BATCH = runpy.run_path(str(Path(__file__).with_name('prepare-stage2-additive-bat
 
 
 class AdditiveAdmissionTest(unittest.TestCase):
+    def test_bad_fingerprint_and_conflicting_reviewer_rows(self):
+        with TemporaryDirectory() as working:
+            path = Path(working)/'return.jsonl'
+            row = dict(sense_id='fixture',language='fr',spelling='exemple')
+            raw = (json.dumps(row)+'\n').encode()
+            path.write_bytes(raw)
+            pin = hashlib.sha256(raw).hexdigest()
+            self.assertEqual({'fixture':row},BATCH['load_rows'](path,pin))
+            self.assertEqual(({'fixture'},{('fr','exemple')}),
+                             ADMISSION['REVIEW']['pending_inventory']([f'{path}={pin}']))
+            with self.assertRaisesRegex(ValueError,'Fingerprint'):
+                BATCH['load_rows'](path,'0'*64)
+            with self.assertRaisesRegex(ValueError,'fingerprint'):
+                ADMISSION['REVIEW']['pending_inventory']([f'{path}={"0"*64}'])
+            with self.assertRaisesRegex(ValueError,'Fingerprint'):
+                ADMISSION['pinned'](path,'1'*64)
+            raw += (json.dumps(dict(row,reviewer_decision='reject'))+'\n').encode()
+            path.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError,'Duplicate JSONL'):
+                BATCH['load_rows'](path,hashlib.sha256(raw).hexdigest())
+
+    def test_preservation_rejects_an_edited_accepted_row(self):
+        tables = ADMISSION['CORE'] + ADMISSION['PRESERVED']
+        with TemporaryDirectory() as working:
+            folder = Path(working)
+            with closing(sqlite3.connect(folder/'dictionary.sqlite')) as baseline, baseline:
+                for table in tables:
+                    baseline.execute(f'CREATE TABLE {table}(id INTEGER PRIMARY KEY, literal TEXT)')
+                baseline.execute("INSERT INTO entry VALUES (1,'accepted')")
+            with closing(sqlite3.connect('file::memory:',uri=True)) as candidate:
+                for table in tables:
+                    candidate.execute(f'CREATE TABLE {table}(id INTEGER PRIMARY KEY, literal TEXT)')
+                candidate.execute("INSERT INTO entry VALUES (1,'changed')")
+                with self.assertRaisesRegex(ValueError,'Existing rows changed: entry'):
+                    ADMISSION['verify_preservation'](candidate,folder)
+
     def test_return_preserves_scope_and_keeps_semantic_revisions_separate(self):
         separate = BATCH['separate']
         source = dict(sense_id='fixture',language='es',translations='перевод',
@@ -25,6 +64,8 @@ class AdditiveAdmissionTest(unittest.TestCase):
         self.assertEqual('existing-admission',excluded[0]['reason'])
         with self.assertRaisesRegex(ValueError,'Immutable'):
             separate({'fixture':source},{'fixture':dict(change,translations='подмена')},{'es':policy},set())
+        with self.assertRaisesRegex(ValueError,'Immutable'):
+            separate({'fixture':source},{'fixture':dict(change,entry_id='modified')},{'es':policy},set())
         with self.assertRaisesRegex(ValueError,'missing'):
             separate({'fixture':source},{},{'es':policy},set())
 
@@ -34,6 +75,8 @@ class AdditiveAdmissionTest(unittest.TestCase):
                         proposal_sha256='a'*64, baseline_manifest_sha256='b'*64)
         validate = ADMISSION['approval_scope']
         validate(approval,'a'*64,'b'*64)
+        with self.assertRaisesRegex(ValueError,'Owner approval'):
+            validate({},'a'*64,'b'*64)
         for field in ('decision','usage','scope','proposal_sha256','baseline_manifest_sha256'):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 validate(dict(approval, **{field:'different'}),'a'*64,'b'*64)

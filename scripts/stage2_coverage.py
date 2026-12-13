@@ -1,5 +1,6 @@
 """Reconcile local, pinned Stage 2 coverage queues. Does not write dictionary data."""
 import argparse
+from contextlib import closing
 from collections import Counter, defaultdict
 import csv
 import json
@@ -120,7 +121,9 @@ def inventory(path, audit, groups, ids, sources):
     with (path/'inventory.jsonl').open('x',encoding='utf-8',newline='\n') as stream:
         for sid,r in sorted(audit.items()):
             memberships = [name for name,group in groups.items() if sid in group]
-            state = ('hold' if 'hold' in memberships else 'pending' if set(memberships)&{'A','B','C','multi','attested'}
+            state = ('hold' if 'hold' in memberships else 'returned' if any(x.startswith('return:') for x in memberships)
+                     else 'pending' if set(memberships)&{'A','B','C','multi','attested'}
+                     or any(x.startswith('batch:') for x in memberships)
                      else 'deferred' if 'deferred' in memberships else 'reviewed' if memberships else 'unselected')
             record = {k:r[k] for k in ('language','spelling','entry_id','sense_id','original_sense')}
             record.update(normalized=AD['normalize'](r['spelling']), archive=sources[r['language']]['archive'],
@@ -128,6 +131,44 @@ def inventory(path, audit, groups, ids, sources):
             stream.write(json.dumps(record,ensure_ascii=False,sort_keys=True)+'\n')
     write(path/'summary.json',{name:{l:[len(rows),len(words(rows))] for l in LANG
         if (rows:={sid:audit[sid] for sid in group if audit[sid]['language']==l})} for name,group in groups.items()})
+
+
+def update_inventory(inputs, output, audit, groups, ids, master):
+    """Reconcile validated proposal directories, new sealed queues and a trusted later package."""
+    spec = json.loads(inputs.read_bytes())
+    require(set(spec) == {'batches','returns','baseline','baseline_sha256'},'Incomplete inventory inputs')
+    directory = Path(spec['baseline'])
+    current = AD['pinned'](directory/'manifest.json',spec['baseline_sha256'])
+    require(AD['checksum'](directory/'dictionary.sqlite')==current['database_sha256'],'Database mismatch')
+    with closing(AD['connect'](directory/'dictionary.sqlite')) as db:
+        B['verify_baseline'](argparse.Namespace(export_baseline=BASE,baseline_sha256=spec['baseline_sha256']),
+                             master,current,db)
+        ids = {x[0] for x in db.execute('SELECT id FROM sense')}
+    # An archived queue may already have contributed some of its exact IDs.
+    # Compare queue vs queue first, then attach admission events separately.
+    blocked = {key(audit[s]) for s in set.union(*groups.values())}
+    for folder,pin in spec['batches'].items():
+        _,batch = sealed(Path(folder),pin)
+        require(not words(batch)&blocked and batch.keys() <= audit.keys()
+                and all(key(row)==key(audit[s]) and row['original_sense']==audit[s]['original_sense']
+                        and row['entry_id']==audit[s]['entry_id'] for s,row in batch.items()),'Cross-batch conflict')
+        groups['batch:'+pin] = set(batch)
+        blocked.update(words(batch))
+    for item in current['additive_admissions']:
+        groups[item['proposal_sha256']] = set(item['sense_ids'])
+    returned = []
+    for path,pins in spec['returns'].items():
+        folder = Path(path)
+        proposal = AD['pinned'](folder/'proposal.json',pins['proposal'])
+        excluded = json.loads(checked(folder/'excluded.json',pins['excluded']))
+        rows = proposal['records']+excluded
+        by_id = {r['sense_id']:r for r in rows}
+        require(len(by_id)==len(rows) and by_id.keys() <= set.union(*groups.values())
+                and proposal['status']=='exact-id-proposal-pending-owner','Invalid return inventory')
+        returned.append(by_id)
+        groups['return:'+pins['proposal']] = set(by_id)
+    B['merge_returns'](returned)
+    inventory(output,audit,groups,ids,master['sources'])
 
 
 def package(folder, meta, rows, category, instructions=None, schema=None):

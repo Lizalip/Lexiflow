@@ -15,6 +15,43 @@ BATCH = runpy.run_path(str(Path(__file__).with_name('prepare-stage2-additive-bat
 
 
 class AdditiveAdmissionTest(unittest.TestCase):
+    def test_return_fragments_disjoint(self):
+        merge = BATCH['merge_returns']
+        self.assertEqual({'a':1,'b':2},merge([{'a':1},{'b':2}]))
+        for later in ({'a':1},{'a':2},{}):
+            with self.assertRaises(ValueError):
+                merge([{'a':1},later])
+
+    def test_sequential_sqlite_rebase_preserves_prior_translations(self):
+        from argparse import Namespace
+        with TemporaryDirectory() as working:
+            root = Path(working)
+            path = root/'dictionary.sqlite'
+            with closing(sqlite3.connect(path)) as db:
+                for name in ADMISSION['CORE']+ADMISSION['PRESERVED']:
+                    columns = 'id, sense_id, wording' if name=='translation' else 'id'
+                    db.execute(f'CREATE TABLE {name}({columns})')
+                db.executescript("INSERT INTO sense VALUES('initial'); INSERT INTO translation VALUES(1,'initial','a');")
+                first = dict(decision='owner-approved',usage=ADMISSION['USAGE'],sense_ids=['initial'])
+                manifest = dict(additive_admissions=[first],attributions={},policies=[],modifications=[],
+                                database_sha256=ADMISSION['checksum'](path),schema_version=5,
+                                editorial_admission=dict(decision='owner-approved'))
+                (root/'manifest.json').write_text(json.dumps(manifest),encoding='utf-8')
+                pins = {k:ADMISSION['checksum'](root/k) for k in ('manifest.json','dictionary.sqlite')}
+                later = dict(manifest,additive_admissions=[first,dict(first,sense_ids=['de'],rollback=pins)])
+                args = Namespace(baseline_sha256='later',export_baseline=root)
+                for extra in ('',"INSERT INTO translation VALUES(3,'initial','new');","INSERT INTO sense VALUES('unknown');"):
+                    with closing(sqlite3.connect(':memory:',uri=True)) as candidate:
+                        db.backup(candidate)
+                        candidate.executescript("INSERT INTO sense VALUES('de'); INSERT INTO translation VALUES(2,'de','b');"+extra)
+                        def verify():
+                            return BATCH['verify_baseline'](args,dict(baseline=pins),later,candidate)
+                        if extra:
+                            with self.assertRaises(ValueError):
+                                verify()
+                        else:
+                            self.assertEqual(pins,verify())
+
     def test_pilot_preserves_citation_boundaries_and_subset(self):
         target = dict(locator='fixture:1',translations=[dict(language='ru',quotes=['а','б']),
                                                        dict(language='ru',quotes=['в'])])
@@ -52,6 +89,7 @@ class AdditiveAdmissionTest(unittest.TestCase):
         with TemporaryDirectory() as working:
             path = Path(working)/'test.zip'
             meta = dict(language='fr',sources={'fr':dict(license_sha256=digest(b'test'))},
+                        baseline={'manifest.json':'a'*64,'dictionary.sqlite':'b'*64},
                         count=2,batch_manifest_sha256='0'*64,status='editorial-review-only',apk_allowed=False)
             files = {'manifest.json':json.dumps(meta).encode(),'COPYING.txt':b'test',
                      'fr-review.csv':b'sense_id,language\na,fr\n',

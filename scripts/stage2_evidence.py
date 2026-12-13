@@ -76,9 +76,6 @@ def extract():
     print(c.AD['checksum'](CACHE/'fingerprints.json'))
 
 
-
-
-
 def inspect(row, evidence):
     ctx = evidence['source_context']
     t = ctx['target']

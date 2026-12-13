@@ -21,6 +21,9 @@ def archive_input(path, pin, manifest_pin):
     files = REVIEW['files'](path, pin)
     require(REVIEW['digest'](files['manifest.json']) == manifest_pin, 'Wrong language manifest')
     meta = json.loads(files['manifest.json'])
+    require(set(meta.get('baseline',{})) == {'manifest.json','dictionary.sqlite'}
+            and all(isinstance(value,str) and len(value)==64 for value in meta['baseline'].values()),
+            'Missing or incomplete source baseline')
     lang = meta['language']
     raw = files['source-context.jsonl']
     rows = REVIEW['jsonl'](raw)
@@ -63,6 +66,13 @@ def verify_baseline(args, meta, current, db):
                 origin['database_sha256'] == pins['dictionary.sqlite'], 'Export database differs')
         verify_lineage(origin,current,pins)
         ADMISSION['verify_preservation'](db,args.export_baseline)
+        expected = {sid for item in current['additive_admissions'][len(origin['additive_admissions']):]
+                    for sid in item['sense_ids']}
+        actual = {r[0] for r in db.execute('SELECT id FROM main.sense EXCEPT SELECT id FROM baseline.sense')}
+        require(expected == actual, 'Admission history differs from new senses')
+        require(not db.execute('SELECT * FROM main.translation WHERE sense_id IN (SELECT id FROM baseline.sense) '
+                               'EXCEPT SELECT * FROM baseline.translation').fetchone(),
+                'Existing translation set changed')
     return pins
 
 
@@ -92,6 +102,14 @@ def select_return(canonical, decisions, partial):
     if not partial:
         require(canonical.keys() == decisions.keys(), 'Missing decisions without --partial')
     return {sid:canonical[sid] for sid in decisions}
+
+
+def merge_returns(batches):
+    combined = {}
+    for batch in batches:
+        require(batch and not combined.keys() & batch.keys(), 'Empty or conflicting editorial batches')
+        combined.update(batch)
+    return combined
 
 
 def load_rows(path, pin):
@@ -166,6 +184,7 @@ def main():
     for name in ('source-manifest','source-context','archive','export-baseline'):
         parser.add_argument('--'+name,type=Path)
     parser.add_argument('--partial',action='store_true')
+    parser.add_argument('--additional-return',action='append',default=[],metavar='JSONL=SHA256')
     parser.add_argument('--archive-sha256')
     parser.add_argument('--source-context-sha256')
     for name in ('baseline','source-manifest','decisions'):
@@ -186,7 +205,12 @@ def main():
                 == metadata['counts'], 'Legacy inventory mismatch')
     if metadata['apk_allowed'] is not False or metadata['status'] != 'editorial-review-only':
         raise ValueError('Input must be an editorial handoff')
-    decisions = load_rows(args.decisions,args.decisions_sha256)
+    returns = [(args.decisions,args.decisions_sha256)]
+    for spec in args.additional_return:
+        name,_,pin = spec.rpartition('=')
+        require(name and len(pin)==64,'Expected JSONL=SHA256')
+        returns.append((Path(name),pin))
+    decisions = merge_returns(load_rows(path,pin) for path,pin in returns)
     selected = select_return(canonical,decisions,args.partial)
     db_file = args.baseline/'dictionary.sqlite'
     if ADMISSION['checksum'](db_file) != manifest['database_sha256']:
@@ -201,6 +225,8 @@ def main():
             '81f752b78a96c148be10726fe9d4a40ab5bc55ab27fdf09f18a8088140f7fefb')
         require(metadata.get('category','conservative') == 'conservative', 'Research pilot cannot be proposed')
         proposed,excluded = separate(selected,decisions,metadata['sources'],existing,held)
+        require(len({(r['language'],r['spelling']) for r in proposed})==len(proposed),
+                'Coverage proposal repeats a spelling')
         for row in proposed:
             require(not db.execute('SELECT 1 FROM entry WHERE language=? AND spelling=?',
                                    (row['language'],row['spelling'])).fetchone(),
@@ -210,6 +236,7 @@ def main():
                     baseline={'manifest.json':args.baseline_sha256,'dictionary.sqlite':manifest['database_sha256']},
                     sources=metadata['sources'], counts=counts, proposed_senses=len(proposed), records=proposed,
                     inputs=dict(export_baseline=origin,archive_sha256=args.archive_sha256,
+                                additional_returns=sorted(pin for _,pin in returns[1:]),
                                 pending_ids=sorted(canonical.keys()-selected.keys()),
                                 source_manifest_sha256=args.source_manifest_sha256,
                                 source_context_sha256=args.source_context_sha256, decisions_sha256=args.decisions_sha256))

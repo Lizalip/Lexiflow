@@ -84,6 +84,7 @@ def main():
     parser.add_argument('--partial',action='store_true')
     parser.add_argument('--language',choices=c.LANG)
     parser.add_argument('--output',type=Path)
+    parser.add_argument('--update-inventory',type=Path)
     args = parser.parse_args()
     if args.mode=='review':
         return review(args)
@@ -92,6 +93,8 @@ def main():
         for name,folder in DEST.items():
             meta,rows = c.sealed(folder,c.AD['checksum'](folder/'master-manifest.json'))
             c.require(meta['category']==name and rows==pilots[name],'Pilot mismatch')
+        if args.update_inventory:
+            return c.update_inventory(args.update_inventory,args.output,audit,groups,ids,master)
         c.inventory(args.output,audit,groups,ids,master['sources'])
         c.write(args.output/'statistics.json',dict(coverage=coverage,evidence=stats))
         return

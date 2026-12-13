@@ -8,14 +8,30 @@ import re
 import runpy
 import sqlite3
 import unicodedata
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import closing
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ORIGINAL = '1c3f76e30c2f07728fa09113b006d92082559d282b01a6a1899bf84880850db1'
 RETURNED = '6d5af74f73ea2b6ef0d4438569c2a30e087a51436d1bc3a46870325caf696815'
 LANGUAGES = ('de', 'es', 'fr', 'it')
+AUDIT_SHA256 = 'cb1f2af2b50a59f4d1ea0474b7b61f52e605f6ab0e121fc6baf5d2f79207d293'
+REVIEWED_SHA256 = 'cdf5b6009e2f7a48766910c4ec22db16497cd4e3918e7fef97c18bd060efd73e'
+ONE_CHILD = re.compile(r'\b[a-z]{3}-rus:2025\.11\.23:\d+(?::\d+)+ · ')
+REVIEW_INSTRUCTIONS = """# Редакторская проверка · LexiFlow Stage 2
+
+Одна строка соответствует одному точному значению. Сверяйте перевод с собственным
+TEI-узлом. Родительские и дочерние определения даны как контекст. Сохраняйте границы
+значений и исходную часть речи. Не заполняйте пропуски вымышленными сведениями.
+
+Верните JSONL по `sense_id` с полями `reviewer_decision`, `proposed_correction`
+и `reviewer_notes`. Допустимы `recommend_keep_contextual`, `recommend_revise`,
+`needs_review` и `reject`. Заполняйте предлагаемую правку только при
+`recommend_revise`. Кратко объясняйте решение и указывайте точные координаты
+при неоднозначности. Смысловую замену описывайте отдельно от технической правки.
+Редакторский пакет ожидает отдельного допуска владельца.
+"""
 TABLES = dict(zip([*(f'{lang}-review.csv' for lang in LANGUAGES), 'p0-review.csv',
                    'editorial-conflicts.csv'],
                   [(96, 5, 30), (76, 4, 9), (60, 5, 10), (83, 2, 14), (0, 21, 9), (3, 3, 14)]))
@@ -189,7 +205,52 @@ def pending_inventory(specs):
     return senses,spellings
 
 
-def next_batch(data, destination, manifest, old_senses, old_spellings, per_language, prior_batches):
+def baseline_inventory(directory, manifest_pin):
+    raw = (directory / 'manifest.json').read_bytes()
+    require(digest(raw) == manifest_pin, 'Editorial baseline manifest fingerprint differs')
+    doc = json.loads(raw)
+    require(doc.get('schema_version') == 5
+            and doc.get('editorial_admission', {}).get('decision') == 'owner-approved',
+            'Editorial selection requires an approved v5 package')
+    path = directory / 'dictionary.sqlite'
+    with path.open('rb') as stream:
+        require(hashlib.file_digest(stream, 'sha256').hexdigest() == doc['database_sha256'],
+                'Editorial baseline SQLite fingerprint differs')
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro', uri=True)) as db:
+        senses = {row[0] for row in db.execute('SELECT id FROM sense')}
+        spellings = set(db.execute("SELECT language,spelling FROM entry WHERE language IN ('de','es','fr','it')"))
+    return {'manifest.json':manifest_pin,'dictionary.sqlite':doc['database_sha256']}, senses, spellings
+
+
+def selection_pool(rows, blocked_ids, blocked_spellings, reviewed, previously_exported):
+    excluded = Counter()
+    pool = {}
+    for row in sorted(rows,key=lambda r:(int(r['rank']), not r['direct_definitions_unreviewed'],r['sense_id'])):
+        key = row['language'],row['spelling']
+        if row['sense_id'] in blocked_ids or key in blocked_spellings:
+            excluded['baseline'] += 1
+        elif row['sense_id'] in reviewed[0] or key in reviewed[1]:
+            excluded['reviewed'] += 1
+        elif row['sense_id'] in previously_exported[0] or key in previously_exported[1]:
+            excluded['previously_exported'] += 1
+        elif row['priority'] == 'P0_source_check' or not row['translations']:
+            excluded['source_defect_queue'] += 1
+        elif not row['pos'] or ', ' in row['pos']:
+            excluded['missing_or_mixed_pos'] += 1
+        elif ' | ' in row['translations']:
+            excluded['multiple_translations'] += 1
+        elif row['priority'] != 'P2_metadata_context':
+            excluded['other_review_priority'] += 1
+        elif not row['direct_definitions_unreviewed'] and len(ONE_CHILD.findall(row['child_definitions_unreviewed'])) != 1:
+            excluded['no_unambiguous_scoped_definition'] += 1
+        elif key in pool:
+            excluded['same_spelling_other_sense'] += 1
+        else:
+            pool[key] = row
+    return pool.values(),dict(sorted(excluded.items()))
+
+
+def next_batch(data, destination, manifest, old_senses, old_spellings, per_language, prior_batches, *, baseline=None):
     review = data / 'review'
     def checked(folder, name, pin):
         found = list((review / folder).rglob(name))
@@ -198,9 +259,9 @@ def next_batch(data, destination, manifest, old_senses, old_spellings, per_langu
         require(digest(raw) == pin, f'Unexpected next-pool input hash: {name}')
         return csv_rows(raw)[1]
     audit = checked('LexiFlow_Stage2_Dictionary_Full_Audit', 'all-queue-index.csv',
-                    'cb1f2af2b50a59f4d1ea0474b7b61f52e605f6ab0e121fc6baf5d2f79207d293')
+                    AUDIT_SHA256)
     reviewed = checked('LexiFlow_Stage2_Dictionary_Expansion_final', 'combined-2523-unique-review-register.csv',
-                       'cdf5b6009e2f7a48766910c4ec22db16497cd4e3918e7fef97c18bd060efd73e')
+                       REVIEWED_SHA256)
     pending_senses, pending_spellings = pending_inventory(prior_batches)
     unavailable_senses = reviewed.keys() | old_senses | pending_senses
     unavailable_spellings = old_spellings | pending_spellings
@@ -208,6 +269,7 @@ def next_batch(data, destination, manifest, old_senses, old_spellings, per_langu
     destination.mkdir()
     sizes = {}
     pools = {}
+    exclusions = {}
     with (destination / 'source-context.jsonl').open('w', encoding='utf-8', newline='\n') as contexts:
         for lang in LANGUAGES:
             ordered = sorted((r for sid, r in audit.items() if sid not in unavailable_senses
@@ -221,8 +283,14 @@ def next_batch(data, destination, manifest, old_senses, old_spellings, per_langu
             pool = {}
             for row in ordered:
                 pool.setdefault(row['spelling'], row)
-            pools[lang] = len(pool)
-            chosen = list(pool.values())[:per_language]
+            eligible = pool.values()
+            if baseline:
+                eligible, exclusions[lang] = selection_pool(
+                    (row for row in audit.values() if row['language']==lang),
+                    old_senses,old_spellings,(reviewed.keys(),{(r['language'],r['spelling']) for r in reviewed.values()}),
+                    (pending_senses,pending_spellings))
+            pools[lang] = len(eligible)
+            chosen = list(eligible)[:per_language]
             sizes[lang] = len(chosen)
             source = manifest['sources'][lang]
             archives = data / 'interim/stage2-r01-freedict'
@@ -242,12 +310,58 @@ def next_batch(data, destination, manifest, old_senses, old_spellings, per_langu
                     writer.writerow(summary)
                     contexts.write(json.dumps({**summary, 'source_context': by_id[row['sense_id']]},
                                               ensure_ascii=False, sort_keys=True) + '\n')
-    write_json(destination / 'manifest.json', dict(status='editorial-review-only', apk_allowed=False,
-               counts=sizes, screened_candidate_spellings=pools, sources=manifest['sources'],
-               selection='unreviewed and absent from v5; frequency-first; one sense per spelling; scoped TEI context'))
+    package_manifest = dict(status='editorial-review-only', apk_allowed=False,
+                            counts=sizes, screened_candidate_spellings=pools, sources=manifest['sources'],
+                            selection='unreviewed and absent from v5; frequency-first; one sense per spelling; scoped TEI context')
+    if baseline:
+        package_manifest.update(baseline=baseline,remaining_after_export={lang:pools[lang]-sizes[lang] for lang in LANGUAGES},
+                                exclusions=exclusions,audit_sha256=AUDIT_SHA256,reviewed_sha256=REVIEWED_SHA256,
+                                prior_inventory_sha256=sorted({spec.rpartition('=')[2] for spec in prior_batches}),
+                                selection='unreviewed and absent from accepted baseline; frequency-first; scoped TEI context; one sense per new spelling')
+    write_json(destination / 'manifest.json', package_manifest)
     (destination / 'SHA256SUMS.txt').write_text(''.join(f'{digest(p.read_bytes())}  {p.name}\n'
         for p in sorted(destination.iterdir())), encoding='ascii', newline='\n')
     return sizes, pools
+
+
+def language_archives(directory):
+    base = json.loads((directory/'manifest.json').read_bytes())
+    base_pin = digest((directory/'manifest.json').read_bytes())
+    contexts = defaultdict(list)
+    inventory = []
+    seen = set()
+    for line in (directory/'source-context.jsonl').read_text(encoding='utf-8').splitlines(keepends=True):
+        row = json.loads(line)
+        sid = row['sense_id']
+        require(sid not in seen,'Duplicate exact ID across language archives')
+        seen.add(sid)
+        contexts[row['language']].append(line)
+        inventory.append({key:row[key] for key in ('language','spelling','entry_id','sense_id','original_sense')})
+    write_json(directory/'inventory.json',dict(records=inventory))
+    archive_inventory = {}
+    for lang in LANGUAGES:
+        rows = contexts[lang]
+        require(len(rows) == base['counts'][lang], 'Language archive count differs')
+        payload = {
+            f'{lang}-review.csv':(directory/f'{lang}-review.csv').read_bytes(),
+            'source-context.jsonl':''.join(rows).encode('utf-8'),
+            'COPYING.txt':(directory/f'{lang}-COPYING.txt').read_bytes(),
+            'README_RU.md':REVIEW_INSTRUCTIONS.encode('utf-8'),
+        }
+        lang_manifest = dict(status='editorial-review-only',apk_allowed=False,language=lang,
+                             count=len(rows),baseline=base['baseline'],batch_manifest_sha256=base_pin,
+                             sources={lang:base['sources'][lang]})
+        payload['manifest.json'] = (json.dumps(lang_manifest,ensure_ascii=False,indent=2)+'\n').encode('utf-8')
+        payload['SHA256SUMS.txt'] = ''.join(f'{digest(blob)}  {name}\n' for name,blob in sorted(payload.items())).encode('ascii')
+        path = directory/f'lexiflow-stage2-review-{lang}.zip'
+        with ZipFile(path,'x') as archive:
+            for name,blob in sorted(payload.items()):
+                archive.writestr(ZipInfo(name),blob,compress_type=ZIP_DEFLATED,compresslevel=9)
+        sha = digest(path.read_bytes())
+        require(files(path,sha) == payload, 'Verification of language archive failed')
+        archive_inventory[lang] = dict(file=path.name,bytes=path.stat().st_size,sha256=sha,records=len(rows))
+    write_json(directory/'master-manifest.json',dict(**base,batch_manifest_sha256=base_pin,
+               inventory_sha256=digest((directory/'inventory.json').read_bytes()),archives=archive_inventory))
 
 
 def main():
@@ -258,17 +372,27 @@ def main():
     parser.add_argument('--next-batch', action='store_true')
     parser.add_argument('--per-language',type=int)
     parser.add_argument('--exclude-batch',action='append',default=[],metavar='PATH=SHA256')
+    parser.add_argument('--batch-baseline',type=Path)
+    parser.add_argument('--batch-baseline-sha256')
     args = parser.parse_args()
     if (args.per_language is not None or args.exclude_batch) and not args.next_batch:
         parser.error('Batch selection requires --next-batch')
     if args.per_language is not None and args.per_language < 1:
         parser.error('--per-language must be positive')
+    if bool(args.batch_baseline) != bool(args.batch_baseline_sha256) or (args.batch_baseline and not args.next_batch):
+        parser.error('A batch-only export needs --next-batch and both baseline inputs')
     review = args.data / 'review'
     original = files(args.handoff, ORIGINAL)
+    manifest = json.loads(original['review-manifest.json'])
+    if args.batch_baseline:
+        baseline,senses,spellings = baseline_inventory(args.batch_baseline,args.batch_baseline_sha256)
+        next_batch(args.data,args.output,manifest,senses,spellings,args.per_language or 150,args.exclude_batch,baseline=baseline)
+        language_archives(args.output)
+        print((args.output/'master-manifest.json').resolve())
+        return
     returned_folder = review / 'LexiFlow_Stage2_Editorial_Review_return'
     returned = files(returned_folder.with_suffix('.zip'), RETURNED)
     rows, evidence = verify(original, returned, returned_folder)
-    manifest = json.loads(original['review-manifest.json'])
     pair = args.data / 'processed/stage2-enriched-final'
     for filename, pin in manifest['baseline'].items():
         with (pair / filename).open('rb') as stream:

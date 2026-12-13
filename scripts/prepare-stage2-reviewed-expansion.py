@@ -84,9 +84,12 @@ def csv_rows(data):
 
 
 def jsonl(data):
+    def unique_fields(pairs):
+        require(len(dict(pairs)) == len(pairs), 'Duplicate JSONL field')
+        return dict(pairs)
     result = {}
     for line in data.splitlines():
-        item = json.loads(line)
+        item = json.loads(line, object_pairs_hook=unique_fields)
         require(item['sense_id'] not in result, 'Duplicate JSONL ID')
         result[item['sense_id']] = item
     return result

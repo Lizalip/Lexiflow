@@ -7,6 +7,7 @@ import runpy
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+import stage2_pilots as pilots
 
 
 ADMISSION = runpy.run_path(str(Path(__file__).with_name('admit-stage2-expansion.py')))
@@ -14,6 +15,56 @@ BATCH = runpy.run_path(str(Path(__file__).with_name('prepare-stage2-additive-bat
 
 
 class AdditiveAdmissionTest(unittest.TestCase):
+    def test_pilot_preserves_citation_boundaries_and_subset(self):
+        target = dict(locator='fixture:1',translations=[dict(language='ru',quotes=['а','б']),
+                                                       dict(language='ru',quotes=['в'])])
+        elements = pilots.e.elements(target)
+        a,b,c = elements
+        self.assertEqual('fixture:1/trans/2/quote/1',c)
+        source = dict(sense_id='fixture',source_context=dict(target=target),elements_json=json.dumps(elements))
+        keep = dict(action='keep',replacement='',evidence='')
+        question = dict(action='question',replacement='',evidence='test')
+        decision = dict(sense_id='fixture',decision='subset',notes='test',quotes={a:keep,b:question,c:keep})
+        self.assertEqual('subset',pilots.validate(source,decision))
+        for edit in (dict(decision='technical'),dict(decision='retain_all'),dict(quotes={a:keep,b:question}),
+                     dict(translations='а'),dict(quotes={a:keep,b:dict(question,evidence=''),c:keep})):
+            with self.assertRaises(ValueError):
+                pilots.validate(source,dict(decision,**edit))
+        corrected = dict(decision,decision='semantic',quotes={a:keep,b:dict(question,action='correct',
+                         replacement='другой'),c:keep})
+        self.assertEqual('semantic',pilots.validate(source,corrected))
+        with self.assertRaises(ValueError):
+            pilots.validate(source,dict(corrected,decision='technical'))
+
+    def test_hold_and_conflicting_fields(self):
+        with self.assertRaisesRegex(ValueError,'Duplicate JSONL field'):
+            BATCH['REVIEW']['jsonl'](b'{"sense_id":"a","quotes":{"a":1,"a":2}}')
+        row = dict(sense_id='a',translations='тест')
+        decision = dict(sense_id='a',reviewer_decision='recommend_keep_contextual',
+                        proposed_correction='',reviewer_notes='test')
+        proposed,excluded = BATCH['separate']({'a':row},{'a':decision},{},set(),{'a'})
+        self.assertFalse(proposed)
+        self.assertEqual('historical-review-overlap',excluded[0]['reason'])
+
+    def test_immutable_archive_manifest_and_inventory(self):
+        from zipfile import ZipFile
+        digest = BATCH['REVIEW']['digest']
+        with TemporaryDirectory() as working:
+            path = Path(working)/'test.zip'
+            meta = dict(language='fr',sources={'fr':dict(license_sha256=digest(b'test'))},
+                        count=2,batch_manifest_sha256='0'*64,status='editorial-review-only',apk_allowed=False)
+            files = {'manifest.json':json.dumps(meta).encode(),'COPYING.txt':b'test',
+                     'fr-review.csv':b'sense_id,language\na,fr\n',
+                     'source-context.jsonl':b'{"sense_id":"a","language":"fr"}'}
+            with ZipFile(path,'w') as archive:
+                for name,blob in files.items():
+                    archive.writestr(name,blob)
+                archive.writestr('SHA256SUMS.txt',''.join(f'{digest(b)}  {k}\n' for k,b in files.items()))
+            pin = digest(path.read_bytes())
+            for archive,manifest in [('0'*64,'0'*64),(pin,'0'*64),(pin,digest(files['manifest.json']))]:
+                with self.assertRaises(ValueError):
+                    BATCH['archive_input'](path,archive,manifest)
+
     def test_partial_is_explicit_and_never_extends_scope(self):
         select = BATCH['select_return']
         rows = {'de':1,'es':2}

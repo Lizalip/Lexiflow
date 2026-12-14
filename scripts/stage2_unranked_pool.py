@@ -20,7 +20,11 @@ def screen(entry, blocked):
     heads = {normalize(h) for h in heads if len(h)>1 and h.isalpha()}-blocked
     if not heads:
         return set(),set()
-    for sense in entry.iter(T['TEI']+'sense'):
+    return heads,heads if next(candidates(entry),None) else set()
+
+
+def candidates(entry):
+    for number,sense in enumerate(entry.iter(T['TEI']+'sense'),1):
         pos = T['values'](nodes(sense,'gramGrp/pos')) or T['values'](nodes(entry,'gramGrp/pos'))
         quotes = [T['raw'](q) for cit in nodes(sense,'cit') if cit.get('type')=='trans'
                   and cit.get(T['XML_LANG'])=='ru' for q in nodes(cit,'quote')]
@@ -30,8 +34,7 @@ def screen(entry, blocked):
             continue
         children = [child for child in nodes(sense,'sense') if T['values'](nodes(child,'def'))]
         if T['values'](nodes(sense,'def')) or len(children)==1:
-            return heads,heads
-    return heads,set()
+            yield number,sense,pos[0],quotes[0]
 
 
 def census():

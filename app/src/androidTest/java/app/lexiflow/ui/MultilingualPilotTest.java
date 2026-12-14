@@ -126,12 +126,14 @@ public class MultilingualPilotTest {
                                               Map<String,String> queries) {
         var labels = Map.of("en","Английский","de","Немецкий","es","Испанский","fr","Французский","it","Итальянский");
         onView(withId(R.id.study_language)).perform(scrollTo(),click());
+        if ("de".equals(code)) EnrichedAdmissionTest.defenceCapture("language-selection");
         onView(withText(labels.get(code))).perform(click());
         scenario.onActivity(activity -> queries.putIfAbsent(code,model(activity).query()));
         onView(withId(R.id.query)).perform(replaceText(""),closeSoftKeyboard());
         onView(withId(R.id.home_collections)).perform(scrollTo(),click());
         await(scenario,m -> m.personalView.getValue() != null && m.personalView.getValue().screen() == Screen.COLLECTIONS);
         onView(withText(R.string.editorial_editor_decks)).perform(scrollTo(),click());
+        if ("en".equals(code)) EnrichedAdmissionTest.defenceCapture("editorial-collections");
         scenario.onActivity(activity -> {
             var rows = (android.widget.LinearLayout)activity.findViewById(R.id.results);
             int cards = 0;
@@ -157,6 +159,7 @@ public class MultilingualPilotTest {
                 scenario.recreate();
                 onView(withId(R.id.teacher)).perform(click());
                 assertTrue(onActivity(scenario,m -> m.screen() == Screen.TEACHER));
+                EnrichedAdmissionTest.defenceCapture("teacher-dashboard");
                 onView(withId(R.id.navigation)).check(matches(isDisplayed()));
                 onView(withText(R.string.guest_assign_collection)).perform(scrollTo(),click());
                 onView(withText(R.string.language_english)).perform(click());

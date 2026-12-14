@@ -115,11 +115,13 @@ public class NavigationTest {
     @Test public void profileLinksOpenRealScreensAndReturnToProfile() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             selectPrimary(scenario,R.id.profile);
+            EnrichedAdmissionTest.defenceCapture("profile");
             int[] links = {R.id.profile_statistics,R.id.profile_vocabulary,R.id.profile_collections,R.id.profile_settings};
             Screen[] screens = {Screen.PROGRESS,Screen.VOCABULARY,Screen.COLLECTIONS,Screen.SETTINGS};
             for (int index=0;index<links.length;index++) {
                 Screen expected = screens[index];
                 onView(withId(links[index])).perform(scrollTo(),click());
+                if (expected == Screen.PROGRESS) EnrichedAdmissionTest.defenceCapture("statistics");
                 scenario.onActivity(activity -> assertEquals(expected,new ViewModelProvider(activity)
                         .get(FoundationViewModel.class).screen()));
                 onView(withContentDescription(R.string.back)).perform(click());

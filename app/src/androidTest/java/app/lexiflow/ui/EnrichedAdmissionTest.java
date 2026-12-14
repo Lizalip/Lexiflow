@@ -92,6 +92,7 @@ public class EnrichedAdmissionTest {
                         var view = model.dictionaryView.getValue();
                         return view != null && view.hits().stream().anyMatch(h -> sample.sense().equals(h.senseId()));
                     }));
+                    if ("en".equals(sample.language())) defenceCapture("search");
                     onView(withTagValue(is((Object) sample.sense()))).perform(scrollTo(),click());
                     await(() -> onActivity(scenario,model -> {
                         var view = model.dictionaryView.getValue();
@@ -174,10 +175,16 @@ public class EnrichedAdmissionTest {
         var state = new SavedStateHandle();
         var probe = new FoundationViewModel(state);
         var sample = SAMPLES.get(2);
+        // Keep only the immutable hit while the activity and isolated learner load their stores.
+        DictionaryRepository.Hit hit;
         var dictionary = load(target);
-        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+        try {
             assertActive(dictionary);
-            var hit = hit(dictionary,sample);
+            hit = hit(dictionary,sample);
+        } finally {
+            dictionary.close();
+        }
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
             long now = System.currentTimeMillis();
             long card;
             long saved;
@@ -285,7 +292,6 @@ public class EnrichedAdmissionTest {
             }
         } finally {
             test.runOnMainSync(probe::onCleared);
-            dictionary.close();
         }
     }
 
@@ -315,9 +321,23 @@ public class EnrichedAdmissionTest {
         onView(withText(containsString(text))).perform(scrollTo()).check(matches(isDisplayed()));
     }
 
+    static void defenceCapture(String label) {
+        if (!"true".equals(InstrumentationRegistry.getArguments().getString("defenceScreenshots"))) return;
+        try {
+            capture(label);
+        } catch (Exception error) {
+            throw new AssertionError(error);
+        }
+    }
+
     static void capture(String label) throws Exception {
         if (!"true".equals(InstrumentationRegistry.getArguments().getString("enrichedScreenshots"))) return;
-        var directory = new File(context().getExternalFilesDir(null),"enriched-evidence");
+        boolean defence = "true".equals(InstrumentationRegistry.getArguments().getString("defenceScreenshots"));
+        var directory = new File(context().getExternalFilesDir(null),defence ? "defence-20261214" : "enriched-evidence");
+        if (defence) {
+            android.os.SystemClock.sleep(400);
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+        }
         assertTrue(directory.isDirectory() || directory.mkdirs());
         var bitmap = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
         assertNotNull(bitmap);
